@@ -11,6 +11,7 @@ import 'core/roster/roster_model.dart';
 import 'core/storage/cloud_storage_model.dart';
 import 'features/announcements/model/announcements_model.dart';
 import 'features/auth/model/auth_model.dart';
+import 'features/governance/model/governance_model.dart';
 import 'features/notifications/model/notifications_model.dart';
 import 'features/onboarding/model/onboarding_model.dart';
 import 'features/portal/model/portal_model.dart';
@@ -20,7 +21,6 @@ import 'features/schedule/model/schedule_model.dart';
 import 'features/tasks/model/tasks_model.dart';
 
 /// Dependency injection container mirroring Kotlin `AppContainer.kt`.
-/// Remaining feature models (Governance) will be added in Phase 6.
 class AppContainer {
   AppContainer({
     required this.bootstrap,
@@ -35,6 +35,7 @@ class AppContainer {
     this.tasksModelOverride,
     this.regulationsModelOverride,
     this.scheduleModelOverride,
+    this.governanceModelOverride,
     this.cloudStorageModelOverride,
   });
 
@@ -50,6 +51,7 @@ class AppContainer {
   final TasksModel? tasksModelOverride;
   final RegulationsModel? regulationsModelOverride;
   final ScheduleModel? scheduleModelOverride;
+  final GovernanceModel? governanceModelOverride;
   final CloudStorageModel? cloudStorageModelOverride;
 
   /// CRITICAL: Always targets the named Firestore database ID.
@@ -146,6 +148,14 @@ class AppContainer {
           notifyAudience: post.notifyAudience,
           scope: post.scope,
         ),
+      );
+
+  late final GovernanceModel governanceModel = governanceModelOverride ??
+      FirestoreGovernanceModel(
+        userProfileModel: userProfileModel,
+        catalogModel: catalogModel,
+        rosterModel: rosterModel,
+        auditModel: auditModel,
       );
 
   late final OnboardingModel onboardingModel = OnboardingModel(
