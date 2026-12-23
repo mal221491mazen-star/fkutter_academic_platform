@@ -30,6 +30,10 @@ import 'package:flutter_academic_platform/features/portal/view/main_portal_scaff
 import 'package:flutter_academic_platform/features/profile/model/profile_model.dart';
 import 'package:flutter_academic_platform/features/regulations/model/regulation_document.dart';
 import 'package:flutter_academic_platform/features/regulations/model/regulations_model.dart';
+import 'package:flutter_academic_platform/features/schedule/model/course_schedule_entry.dart';
+import 'package:flutter_academic_platform/features/schedule/model/schedule_exception.dart';
+import 'package:flutter_academic_platform/features/schedule/model/schedule_import_analyzer.dart';
+import 'package:flutter_academic_platform/features/schedule/model/schedule_model.dart';
 import 'package:flutter_academic_platform/features/tasks/model/academic_task.dart';
 import 'package:flutter_academic_platform/features/tasks/model/tasks_model.dart';
 import 'package:flutter_academic_platform/main.dart';
@@ -510,6 +514,134 @@ class _FakeCloudStorageModel implements CloudStorageModel {
       throw UnimplementedError();
 }
 
+class _FakeScheduleModel implements ScheduleModel {
+  @override
+  Future<SchedulePublishCommitResult> commitScheduleImportWithNotification({
+    required UserProfile actor,
+    required String authorizedDepartmentId,
+    required String collegeId,
+    required ScheduleImportAnalysis preview,
+    required bool sendNotification,
+    required String customNotificationTitle,
+    required String customNotificationBody,
+    required List<UserProfile> approvedDepartmentUsers,
+    required List<StudentRosterEntry> departmentRoster,
+  }) async =>
+      const SchedulePublishCommitResult(
+        batchOutcome: BatchCommitOutcome(
+          batchId: 'b1',
+          createdCount: 0,
+          updatedCount: 0,
+          skippedCount: 0,
+          failedCount: 0,
+        ),
+        dispatchAttempted: false,
+        dispatchSucceeded: false,
+      );
+
+  @override
+  Future<void> deleteScheduleEntryWithPolicy({
+    required UserProfile actor,
+    required CourseScheduleEntry entry,
+  }) async {}
+
+  @override
+  Stream<List<ScheduleException>> observeAllScheduleExceptions() =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<CourseScheduleEntry>> observeAllSchedules() =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<CourseScheduleEntry>> observeDepartmentSchedule(
+    String departmentId, {
+    bool includeInactive = false,
+  }) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<ScheduleException>> observeDepartmentScheduleExceptions(
+    String departmentId, {
+    bool includeClosed = true,
+  }) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<CourseScheduleEntry>> observeStudentSchedule(
+    UserProfile profile,
+  ) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<ScheduleException>> observeStudentScheduleExceptions(
+    UserProfile profile,
+  ) =>
+      Stream.value(const []);
+
+  @override
+  Future<String> saveScheduleEntryWithPolicy({
+    required UserProfile actor,
+    required CourseScheduleEntry entry,
+    required bool isNew,
+  }) async =>
+      's1';
+
+  @override
+  Future<String> saveScheduleExceptionWithPolicy({
+    required UserProfile actor,
+    String? existingId,
+    required String collegeId,
+    required String departmentId,
+    required String majorId,
+    String groupId = '',
+    required AcademicYear academicYear,
+    String linkedScheduleId = '',
+    required String courseCode,
+    required String courseName,
+    required String instructorName,
+    required ScheduleChangeType changeType,
+    ScheduleChangeStatus status = ScheduleChangeStatus.published,
+    ScheduleDeliveryMode deliveryMode = ScheduleDeliveryMode.inPerson,
+    String onlineMeetingUrl = '',
+    MakeupRelationType makeupRelation = MakeupRelationType.additional,
+    required int eventDateMillis,
+    required String eventDateLabel,
+    required WeekdayArabic dayOfWeek,
+    String originalTimeRange = '',
+    String originalRoom = '',
+    String newStartTime = '',
+    String newEndTime = '',
+    String newRoom = '',
+    SessionType sessionType = SessionType.lecture,
+    String reason = '',
+    bool requireReasonByPolicy = false,
+    bool notifyAudience = true,
+  }) async =>
+      'ex1';
+
+  @override
+  Future<void> seedInitialScheduleIfEmpty({
+    required String creatorUid,
+    String? departmentId,
+  }) async {}
+
+  @override
+  Future<void> updateDepartmentReasonPolicy({
+    required UserProfile actor,
+    required String departmentId,
+    required bool requireReason,
+  }) async {}
+
+  @override
+  Future<void> updateScheduleExceptionStatusWithPolicy({
+    required UserProfile actor,
+    required ScheduleException exception,
+    required ScheduleChangeStatus newStatus,
+    bool notifyAudience = false,
+  }) async {}
+}
+
 AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
     AppContainer(
       bootstrap: const FirebaseBootstrapResult(
@@ -525,6 +657,7 @@ AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
       profileModelOverride: _FakeProfileModel(),
       tasksModelOverride: _FakeTasksModel(),
       regulationsModelOverride: _FakeRegulationsModel(),
+      scheduleModelOverride: _FakeScheduleModel(),
       cloudStorageModelOverride: _FakeCloudStorageModel(),
     );
 

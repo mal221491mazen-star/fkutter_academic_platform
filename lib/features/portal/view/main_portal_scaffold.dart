@@ -26,6 +26,9 @@ import '../../profile/view/profile_screen.dart';
 import '../../regulations/controller/regulations_controller.dart';
 import '../../regulations/model/regulation_document.dart';
 import '../../regulations/view/regulations_screen.dart';
+import '../../schedule/controller/schedule_controller.dart';
+import '../../schedule/model/course_schedule_entry.dart';
+import '../../schedule/view/schedule_screen.dart';
 import '../../tasks/controller/tasks_controller.dart';
 import '../../tasks/model/academic_task.dart';
 import '../../tasks/view/tasks_screen.dart';
@@ -63,6 +66,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
   late final ProfileController _profileController;
   late final TasksController _tasksController;
   late final RegulationsController _regulationsController;
+  late final ScheduleController _scheduleController;
 
   late PortalTab _currentTab;
   AcademicPost? _activeDetailPost;
@@ -107,6 +111,12 @@ class _MainPortalHostState extends State<MainPortalHost> {
       regulationsModel: widget.appContainer.regulationsModel,
       onFeedback: _showSnack,
     );
+    _scheduleController = ScheduleController(
+      initialProfile: widget.initialProfile,
+      initialDeptId: initialDept,
+      scheduleModel: widget.appContainer.scheduleModel,
+      onFeedback: _showSnack,
+    );
     _portalController.addListener(_syncScopes);
 
     _currentTab = widget.initialTabToOpen ?? PortalTab.feed;
@@ -132,6 +142,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
     _profileController.updateProfile(p);
     _tasksController.updateScope(p, dept);
     _regulationsController.updateProfile(p);
+    _scheduleController.updateScope(p, dept);
   }
 
   void _showSnack(String message) {
@@ -162,6 +173,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
     _profileController.dispose();
     _tasksController.dispose();
     _regulationsController.dispose();
+    _scheduleController.dispose();
     _portalController.dispose();
     super.dispose();
   }
@@ -250,13 +262,31 @@ class _MainPortalHostState extends State<MainPortalHost> {
               )
               .toList()
           : const <RegulationReportItem>[];
+      final schedState = _scheduleController.schedulesState;
+      final schedRows = schedState is UiSuccess<List<CourseScheduleEntry>>
+          ? schedState.data
+              .map(
+                (s) => ScheduleReportItem(
+                  departmentId: s.departmentId,
+                  dayLabel: s.dayOfWeek.arabicLabel,
+                  startTime: s.startTime,
+                  endTime: s.endTime,
+                  courseCode: s.courseCode,
+                  courseName: s.courseName,
+                  room: s.room,
+                  sessionTypeLabel: s.sessionType.arabicLabel,
+                  active: s.active,
+                ),
+              )
+              .toList()
+          : const <ScheduleReportItem>[];
       final csv = GovernanceReportExporter.buildRoleScopedCsv(
         actor: _portalController.profile,
         departments: _portalController.departments,
         users: const [],
         posts: posts,
         tasks: taskRows,
-        schedules: const [],
+        schedules: schedRows,
         regulations: regRows,
         completedTaskIds: completedIds,
       );
@@ -318,6 +348,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
         _profileController,
         _tasksController,
         _regulationsController,
+        _scheduleController,
       ]),
       builder: (context, _) {
         final profile = _portalController.profile;
@@ -448,6 +479,14 @@ class _MainPortalHostState extends State<MainPortalHost> {
                     _editingPost = null;
                     _isComposing = true;
                   }),
+                ),
+              PortalTab.schedule => ScheduleScreen(
+                  profile: profile,
+                  controller: _scheduleController,
+                  departments: _portalController.departments,
+                  majors: _portalController.majors,
+                  studyGroups: _portalController.studyGroups,
+                  onFeedback: _showSnack,
                 ),
               PortalTab.tasks => TasksScreen(
                   profile: profile,
@@ -626,7 +665,6 @@ class _PortalTabPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subtitle = switch (tab) {
-      PortalTab.schedule => 'سيتم استكمال جدول المحاضرات والاستيراد في المرحلة 5.',
       PortalTab.admin => 'سيتم استكمال لوحة الإدارة والعميد في المرحلة 6.',
       _ => '',
     };
