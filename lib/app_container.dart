@@ -9,13 +9,28 @@ import 'core/identity/user_profile_model.dart';
 import 'core/notifications/fcm_token_model.dart';
 import 'core/roster/roster_model.dart';
 import 'core/storage/cloud_storage_model.dart';
+import 'features/auth/model/auth_model.dart';
+import 'features/onboarding/model/onboarding_model.dart';
+import 'features/portal/model/portal_model.dart';
 
 /// Dependency injection container mirroring Kotlin `AppContainer.kt`.
-/// Feature models will be added here in Phases 2–6.
+/// Remaining feature models will be added in Phases 3–6.
 class AppContainer {
-  AppContainer({required this.bootstrap});
+  AppContainer({
+    required this.bootstrap,
+    this.authModelOverride,
+    this.userProfileModelOverride,
+    this.catalogModelOverride,
+    this.rosterModelOverride,
+    this.auditModelOverride,
+  });
 
   final FirebaseBootstrapResult bootstrap;
+  final AuthModel? authModelOverride;
+  final UserProfileModel? userProfileModelOverride;
+  final CatalogModel? catalogModelOverride;
+  final RosterModel? rosterModelOverride;
+  final AuditModel? auditModelOverride;
 
   /// CRITICAL: Always targets the named Firestore database ID.
   late final FirebaseFirestore firestore = bootstrap.firestore;
@@ -28,20 +43,38 @@ class AppContainer {
   late final AcademicFunctionsClient academicFunctionsClient =
       FirebaseAcademicFunctionsClient();
 
-  late final AuditModel auditModel = FirestoreAuditModel(db: firestore);
+  late final AuditModel auditModel =
+      auditModelOverride ?? FirestoreAuditModel(db: firestore);
 
-  late final CatalogModel catalogModel = FirestoreCatalogModel(db: firestore);
+  late final CatalogModel catalogModel =
+      catalogModelOverride ?? FirestoreCatalogModel(db: firestore);
 
-  late final UserProfileModel userProfileModel = FirestoreUserProfileModel(
-    db: firestore,
-    functionsClient: academicFunctionsClient,
-  );
+  late final UserProfileModel userProfileModel = userProfileModelOverride ??
+      FirestoreUserProfileModel(
+        db: firestore,
+        functionsClient: academicFunctionsClient,
+      );
 
-  late final RosterModel rosterModel = FirestoreRosterModel(
-    db: firestore,
-    functionsClient: academicFunctionsClient,
-  );
+  late final RosterModel rosterModel = rosterModelOverride ??
+      FirestoreRosterModel(
+        db: firestore,
+        functionsClient: academicFunctionsClient,
+      );
+
+  late final AuthModel authModel = authModelOverride ?? FirebaseAuthModel();
 
   late final FcmTokenModel fcmTokenModel =
       FirestoreFcmTokenModel(db: firestore);
+
+  late final OnboardingModel onboardingModel = OnboardingModel(
+    authModel: authModel,
+    userProfileModel: userProfileModel,
+    catalogModel: catalogModel,
+    rosterModel: rosterModel,
+  );
+
+  late final PortalModel portalModel = DefaultPortalModel(
+    userProfileModel: userProfileModel,
+    catalogModel: catalogModel,
+  );
 }
