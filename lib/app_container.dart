@@ -16,10 +16,11 @@ import 'features/onboarding/model/onboarding_model.dart';
 import 'features/portal/model/portal_model.dart';
 import 'features/profile/model/profile_model.dart';
 import 'features/regulations/model/regulations_model.dart';
+import 'features/schedule/model/schedule_model.dart';
 import 'features/tasks/model/tasks_model.dart';
 
 /// Dependency injection container mirroring Kotlin `AppContainer.kt`.
-/// Remaining feature models (Schedule, Governance) will be added in Phases 5–6.
+/// Remaining feature models (Governance) will be added in Phase 6.
 class AppContainer {
   AppContainer({
     required this.bootstrap,
@@ -33,6 +34,7 @@ class AppContainer {
     this.profileModelOverride,
     this.tasksModelOverride,
     this.regulationsModelOverride,
+    this.scheduleModelOverride,
     this.cloudStorageModelOverride,
   });
 
@@ -47,6 +49,7 @@ class AppContainer {
   final ProfileModel? profileModelOverride;
   final TasksModel? tasksModelOverride;
   final RegulationsModel? regulationsModelOverride;
+  final ScheduleModel? scheduleModelOverride;
   final CloudStorageModel? cloudStorageModelOverride;
 
   /// CRITICAL: Always targets the named Firestore database ID.
@@ -118,6 +121,31 @@ class AppContainer {
         db: firestore,
         auditModel: auditModel,
         cloudStorageModel: cloudStorageModel,
+      );
+
+  late final ScheduleModel scheduleModel = scheduleModelOverride ??
+      FirestoreScheduleModel(
+        db: firestore,
+        auditModel: auditModel,
+        notificationDispatcher: notificationsModel,
+        rosterModel: rosterModel,
+        catalogModel: catalogModel,
+        publishScheduleAnnouncement: (actor, post) =>
+            announcementsModel.savePostWithPolicy(
+          actor: actor,
+          title: post.title,
+          content: post.content,
+          category: post.category,
+          status: post.status,
+          collegeId: post.collegeId,
+          departmentId: post.departmentId,
+          majorId: post.majorId,
+          groupId: post.groupId,
+          academicYear: post.academicYear,
+          attachments: post.attachments,
+          notifyAudience: post.notifyAudience,
+          scope: post.scope,
+        ),
       );
 
   late final OnboardingModel onboardingModel = OnboardingModel(
