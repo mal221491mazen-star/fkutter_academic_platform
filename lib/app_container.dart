@@ -15,9 +15,11 @@ import 'features/notifications/model/notifications_model.dart';
 import 'features/onboarding/model/onboarding_model.dart';
 import 'features/portal/model/portal_model.dart';
 import 'features/profile/model/profile_model.dart';
+import 'features/regulations/model/regulations_model.dart';
+import 'features/tasks/model/tasks_model.dart';
 
 /// Dependency injection container mirroring Kotlin `AppContainer.kt`.
-/// Remaining feature models (Tasks, Regulations, Schedule, Governance) will be added in Phases 4–6.
+/// Remaining feature models (Schedule, Governance) will be added in Phases 5–6.
 class AppContainer {
   AppContainer({
     required this.bootstrap,
@@ -29,6 +31,9 @@ class AppContainer {
     this.notificationsModelOverride,
     this.announcementsModelOverride,
     this.profileModelOverride,
+    this.tasksModelOverride,
+    this.regulationsModelOverride,
+    this.cloudStorageModelOverride,
   });
 
   final FirebaseBootstrapResult bootstrap;
@@ -40,6 +45,9 @@ class AppContainer {
   final NotificationsModel? notificationsModelOverride;
   final AnnouncementsModel? announcementsModelOverride;
   final ProfileModel? profileModelOverride;
+  final TasksModel? tasksModelOverride;
+  final RegulationsModel? regulationsModelOverride;
+  final CloudStorageModel? cloudStorageModelOverride;
 
   /// CRITICAL: Always targets the named Firestore database ID.
   late final FirebaseFirestore firestore = bootstrap.firestore;
@@ -47,7 +55,8 @@ class AppContainer {
   late final FirebaseStorage firebaseStorage = FirebaseStorage.instance;
 
   late final CloudStorageModel cloudStorageModel =
-      FirebaseCloudStorageModel(storage: firebaseStorage);
+      cloudStorageModelOverride ??
+          FirebaseCloudStorageModel(storage: firebaseStorage);
 
   late final AcademicFunctionsClient academicFunctionsClient =
       FirebaseAcademicFunctionsClient();
@@ -94,6 +103,21 @@ class AppContainer {
         rosterModel: rosterModel,
         auditModel: auditModel,
         fcmTokenModel: fcmTokenModel,
+      );
+
+  late final TasksModel tasksModel = tasksModelOverride ??
+      FirestoreTasksModel(
+        db: firestore,
+        auditModel: auditModel,
+        notificationDispatcher: notificationsModel,
+        cloudStorageModel: cloudStorageModel,
+      );
+
+  late final RegulationsModel regulationsModel = regulationsModelOverride ??
+      FirestoreRegulationsModel(
+        db: firestore,
+        auditModel: auditModel,
+        cloudStorageModel: cloudStorageModel,
       );
 
   late final OnboardingModel onboardingModel = OnboardingModel(

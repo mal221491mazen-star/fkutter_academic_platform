@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_academic_platform/app_container.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_academic_platform/core/model/notification_and_audit_mode
 import 'package:flutter_academic_platform/core/model/roster_and_import_models.dart';
 import 'package:flutter_academic_platform/core/model/user_profile.dart';
 import 'package:flutter_academic_platform/core/roster/roster_model.dart';
+import 'package:flutter_academic_platform/core/storage/cloud_storage_model.dart';
 import 'package:flutter_academic_platform/core/ui/theme/app_theme.dart';
 import 'package:flutter_academic_platform/features/announcements/model/announcements_model.dart';
 import 'package:flutter_academic_platform/features/auth/controller/auth_controller.dart';
@@ -26,6 +28,10 @@ import 'package:flutter_academic_platform/features/onboarding/view/verification_
 import 'package:flutter_academic_platform/features/portal/model/governance_report_exporter.dart';
 import 'package:flutter_academic_platform/features/portal/view/main_portal_scaffold.dart';
 import 'package:flutter_academic_platform/features/profile/model/profile_model.dart';
+import 'package:flutter_academic_platform/features/regulations/model/regulation_document.dart';
+import 'package:flutter_academic_platform/features/regulations/model/regulations_model.dart';
+import 'package:flutter_academic_platform/features/tasks/model/academic_task.dart';
+import 'package:flutter_academic_platform/features/tasks/model/tasks_model.dart';
 import 'package:flutter_academic_platform/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -369,6 +375,141 @@ class _FakeProfileModel implements ProfileModel {
   Future<void> updateNotificationsEnabled(String uid, bool enabled) async {}
 }
 
+class _FakeTasksModel implements TasksModel {
+  @override
+  Future<void> deleteTask({
+    required UserProfile actor,
+    required AcademicTask task,
+  }) async {}
+  @override
+  Stream<List<AcademicTask>> observeAllTasks() => Stream.value(const []);
+  @override
+  Stream<List<AcademicTask>> observeDepartmentTasks(String departmentId) =>
+      Stream.value(const []);
+  @override
+  Stream<List<AcademicTask>> observeTasksForStudent(UserProfile profile) =>
+      Stream.value(const []);
+  @override
+  Future<String> saveTaskWithPolicy({
+    required UserProfile actor,
+    String? existingId,
+    required String title,
+    required String description,
+    required String courseCode,
+    required String courseName,
+    required AcademicTaskType taskType,
+    required TaskPriority priority,
+    required String collegeId,
+    required String departmentId,
+    required String majorId,
+    String groupId = '',
+    required AcademicYear academicYear,
+    required int dueAtMillis,
+    required int points,
+    required String instructorName,
+    required String submissionMethod,
+    List<PostAttachment> attachments = const [],
+    bool notifyAudience = true,
+    void Function(UploadProgressState)? onUploadProgress,
+  }) async =>
+      't1';
+  @override
+  Future<void> toggleTaskCompleted({
+    required String uid,
+    required String taskId,
+    required bool completed,
+  }) async {}
+}
+
+class _FakeRegulationsModel implements RegulationsModel {
+  @override
+  Future<void> deleteRegulation({
+    required UserProfile actor,
+    required RegulationDocument regulation,
+  }) async {}
+  @override
+  Stream<List<RegulationDocument>> observeAllRegulations() =>
+      Stream.value(const []);
+  @override
+  Stream<List<RegulationDocument>> observeRegulationsForDepartmentHead(
+    List<String> assignedDepartmentIds,
+  ) =>
+      Stream.value(const []);
+  @override
+  Stream<List<RegulationDocument>> observeRegulationsForStudent(
+    String departmentId,
+  ) =>
+      Stream.value(const []);
+  @override
+  Future<void> recordRegulationOpened({
+    required UserProfile actor,
+    required RegulationDocument regulation,
+    String actionType = 'OPEN_PDF',
+  }) async {}
+  @override
+  Future<String> saveRegulationWithPolicy({
+    required UserProfile actor,
+    String? existingId,
+    required String title,
+    required String description,
+    required String documentCode,
+    required RegulationScope scope,
+    required String collegeId,
+    required String departmentId,
+    required AcademicYear academicLevel,
+    required String versionLabel,
+    required String fileName,
+    required int fileSizeBytes,
+    required String pdfUrl,
+    required String articleHighlights,
+    void Function(UploadProgressState)? onUploadProgress,
+  }) async =>
+      'r1';
+}
+
+class _FakeCloudStorageModel implements CloudStorageModel {
+  @override
+  Future<File> downloadStorageFile({
+    required String urlOrReference,
+    required File destinationFile,
+    void Function(double progress)? onProgress,
+  }) async =>
+      destinationFile;
+  @override
+  bool isFirebaseStorageUrl(String urlOrRef) => false;
+  @override
+  Future<UploadedFileResult> uploadPostAttachment({
+    required File localFile,
+    required AcademicPostScope scope,
+    required String departmentId,
+    required String postId,
+    required String originalFileName,
+    required String mimeType,
+    void Function(double progress)? onProgress,
+  }) =>
+      throw UnimplementedError();
+  @override
+  Future<UploadedFileResult> uploadRegulationPdf({
+    required File localFile,
+    required RegulationScope scope,
+    required String departmentId,
+    required String regulationId,
+    required String originalFileName,
+    void Function(double progress)? onProgress,
+  }) =>
+      throw UnimplementedError();
+  @override
+  Future<UploadedFileResult> uploadTaskAttachment({
+    required File localFile,
+    required String departmentId,
+    required String taskId,
+    required String originalFileName,
+    required String mimeType,
+    void Function(double progress)? onProgress,
+  }) =>
+      throw UnimplementedError();
+}
+
 AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
     AppContainer(
       bootstrap: const FirebaseBootstrapResult(
@@ -382,6 +523,9 @@ AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
       notificationsModelOverride: _FakeNotificationsModel(),
       announcementsModelOverride: _FakeAnnouncementsModel(),
       profileModelOverride: _FakeProfileModel(),
+      tasksModelOverride: _FakeTasksModel(),
+      regulationsModelOverride: _FakeRegulationsModel(),
+      cloudStorageModelOverride: _FakeCloudStorageModel(),
     );
 
 void main() {

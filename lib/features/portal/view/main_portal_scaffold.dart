@@ -23,6 +23,12 @@ import '../../notifications/controller/notifications_controller.dart';
 import '../../notifications/view/notifications_screen.dart';
 import '../../profile/controller/profile_controller.dart';
 import '../../profile/view/profile_screen.dart';
+import '../../regulations/controller/regulations_controller.dart';
+import '../../regulations/model/regulation_document.dart';
+import '../../regulations/view/regulations_screen.dart';
+import '../../tasks/controller/tasks_controller.dart';
+import '../../tasks/model/academic_task.dart';
+import '../../tasks/view/tasks_screen.dart';
 import '../controller/portal_controller.dart';
 import '../model/governance_report_exporter.dart';
 
@@ -55,6 +61,8 @@ class _MainPortalHostState extends State<MainPortalHost> {
   late final NotificationsController _notificationsController;
   late final AnnouncementsController _announcementsController;
   late final ProfileController _profileController;
+  late final TasksController _tasksController;
+  late final RegulationsController _regulationsController;
 
   late PortalTab _currentTab;
   AcademicPost? _activeDetailPost;
@@ -88,6 +96,17 @@ class _MainPortalHostState extends State<MainPortalHost> {
       profileModel: widget.appContainer.profileModel,
       onFeedback: _showSnack,
     );
+    _tasksController = TasksController(
+      initialProfile: widget.initialProfile,
+      initialDeptId: initialDept,
+      tasksModel: widget.appContainer.tasksModel,
+      onFeedback: _showSnack,
+    );
+    _regulationsController = RegulationsController(
+      initialProfile: widget.initialProfile,
+      regulationsModel: widget.appContainer.regulationsModel,
+      onFeedback: _showSnack,
+    );
     _portalController.addListener(_syncScopes);
 
     _currentTab = widget.initialTabToOpen ?? PortalTab.feed;
@@ -111,6 +130,8 @@ class _MainPortalHostState extends State<MainPortalHost> {
     _notificationsController.updateScope(p, dept);
     _announcementsController.updateScope(p, dept);
     _profileController.updateProfile(p);
+    _tasksController.updateScope(p, dept);
+    _regulationsController.updateProfile(p);
   }
 
   void _showSnack(String message) {
@@ -139,6 +160,8 @@ class _MainPortalHostState extends State<MainPortalHost> {
     _notificationsController.dispose();
     _announcementsController.dispose();
     _profileController.dispose();
+    _tasksController.dispose();
+    _regulationsController.dispose();
     _portalController.dispose();
     super.dispose();
   }
@@ -195,15 +218,47 @@ class _MainPortalHostState extends State<MainPortalHost> {
       final posts = postsState is UiSuccess<List<AcademicPost>>
           ? postsState.data
           : const <AcademicPost>[];
+      final tasksState = _tasksController.tasksState;
+      final taskRows = tasksState is UiSuccess<List<AcademicTask>>
+          ? tasksState.data
+              .map(
+                (t) => TaskReportItem(
+                  id: t.id,
+                  departmentId: t.departmentId,
+                  courseCode: t.courseCode,
+                  courseName: t.courseName,
+                  title: t.title,
+                  taskTypeLabel: t.taskType.arabicLabel,
+                  priorityLabel: t.priority.arabicLabel,
+                  points: t.points,
+                  active: t.active,
+                ),
+              )
+              .toList()
+          : const <TaskReportItem>[];
+      final completedIds = tasksState is UiSuccess<List<AcademicTask>>
+          ? tasksState.data.where((t) => t.completed).map((t) => t.id).toSet()
+          : const <String>{};
+      final regsState = _regulationsController.regulationsState;
+      final regRows = regsState is UiSuccess<List<RegulationDocument>>
+          ? regsState.data
+              .map(
+                (r) => RegulationReportItem(
+                  departmentId: r.departmentId,
+                  active: r.active,
+                ),
+              )
+              .toList()
+          : const <RegulationReportItem>[];
       final csv = GovernanceReportExporter.buildRoleScopedCsv(
         actor: _portalController.profile,
         departments: _portalController.departments,
         users: const [],
         posts: posts,
-        tasks: const [],
+        tasks: taskRows,
         schedules: const [],
-        regulations: const [],
-        completedTaskIds: const {},
+        regulations: regRows,
+        completedTaskIds: completedIds,
       );
       final dir = await getTemporaryDirectory();
       final name =
@@ -261,6 +316,8 @@ class _MainPortalHostState extends State<MainPortalHost> {
         _notificationsController,
         _announcementsController,
         _profileController,
+        _tasksController,
+        _regulationsController,
       ]),
       builder: (context, _) {
         final profile = _portalController.profile;
@@ -391,6 +448,29 @@ class _MainPortalHostState extends State<MainPortalHost> {
                     _editingPost = null;
                     _isComposing = true;
                   }),
+                ),
+              PortalTab.tasks => TasksScreen(
+                  profile: profile,
+                  tasksState: _tasksController.tasksState,
+                  departments: _portalController.departments,
+                  majors: _portalController.majors,
+                  studyGroups: _portalController.studyGroups,
+                  remindersEnabled: _tasksController.remindersEnabled,
+                  isBusy: _tasksController.isBusy,
+                  onToggleCompleted: _tasksController.toggleTaskCompleted,
+                  onToggleReminders: _tasksController.toggleReminders,
+                  onSaveTask: _tasksController.saveTask,
+                  onDeleteTask: _tasksController.deleteTask,
+                  onFeedback: _showSnack,
+                ),
+              PortalTab.regulations => RegulationsScreen(
+                  profile: profile,
+                  regulationsState: _regulationsController.regulationsState,
+                  departments: _portalController.departments,
+                  cloudStorageModel: widget.appContainer.cloudStorageModel,
+                  onDeleteRegulation: _regulationsController.deleteRegulation,
+                  onRecordOpened: _regulationsController.recordOpened,
+                  onFeedback: _showSnack,
                 ),
               PortalTab.notifications => NotificationsScreen(
                   notificationsState:
@@ -546,9 +626,6 @@ class _PortalTabPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final subtitle = switch (tab) {
-      PortalTab.tasks ||
-      PortalTab.regulations =>
-        'سيتم استكمال هذه الشاشة في المرحلة 4.',
       PortalTab.schedule => 'سيتم استكمال جدول المحاضرات والاستيراد في المرحلة 5.',
       PortalTab.admin => 'سيتم استكمال لوحة الإدارة والعميد في المرحلة 6.',
       _ => '',
