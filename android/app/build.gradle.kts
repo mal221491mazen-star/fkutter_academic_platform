@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("com.google.gms.google-services")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -16,9 +17,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Align with `com.aistudio.academicdept.kqvtrm` if replacing the Kotlin app in-place,
-        // or register this package ID in Firebase Console alongside the Kotlin app.
-        applicationId = "com.example.flutter_academic_platform"
+        // Matches `android/app/google-services.json` (in-place replacement of Kotlin app).
+        applicationId = "com.aistudio.academicdept.kqvtrm"
         // Match the Kotlin Academic Platform baseline (minSdk = 24).
         minSdk = 24
         targetSdk = flutter.targetSdkVersion

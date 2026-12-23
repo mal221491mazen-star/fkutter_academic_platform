@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../firebase_options.dart';
 import 'app_check_config.dart';
 import 'firebase_constants.dart';
 
@@ -34,15 +35,13 @@ class FirebaseBootstrapResult {
 }
 
 /// Initializes Firebase Core and App Check safely.
-///
-/// Until `google-services.json` / `firebase_options.dart` are added via
-/// `flutterfire configure`, this captures the error gracefully so the Flutter
-/// app can still compile and launch into the Phase 0 setup shell.
 abstract final class FirebaseBootstrap {
   static Future<FirebaseBootstrapResult> initialize() async {
     try {
       if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp();
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
       }
       await configureAppCheck();
       return const FirebaseBootstrapResult(

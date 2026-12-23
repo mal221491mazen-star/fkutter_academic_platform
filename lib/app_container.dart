@@ -19,6 +19,7 @@ import 'features/profile/model/profile_model.dart';
 import 'features/regulations/model/regulations_model.dart';
 import 'features/schedule/model/schedule_model.dart';
 import 'features/tasks/model/tasks_model.dart';
+import 'firebase_options.dart';
 
 /// Dependency injection container mirroring Kotlin `AppContainer.kt`.
 class AppContainer {
@@ -84,7 +85,10 @@ class AppContainer {
         functionsClient: academicFunctionsClient,
       );
 
-  late final AuthModel authModel = authModelOverride ?? FirebaseAuthModel();
+  late final AuthModel authModel = authModelOverride ??
+      FirebaseAuthModel(
+        serverClientId: DefaultFirebaseOptions.googleServerClientId,
+      );
 
   late final FcmTokenModel fcmTokenModel =
       FirestoreFcmTokenModel(db: firestore);
