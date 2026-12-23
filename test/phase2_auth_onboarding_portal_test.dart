@@ -21,6 +21,8 @@ import 'package:flutter_academic_platform/features/announcements/model/announcem
 import 'package:flutter_academic_platform/features/auth/controller/auth_controller.dart';
 import 'package:flutter_academic_platform/features/auth/model/auth_model.dart';
 import 'package:flutter_academic_platform/features/auth/view/auth_screen.dart';
+import 'package:flutter_academic_platform/features/governance/model/governance_model.dart';
+import 'package:flutter_academic_platform/features/governance/model/student_roster_import_analyzer.dart';
 import 'package:flutter_academic_platform/features/notifications/model/notifications_model.dart';
 import 'package:flutter_academic_platform/features/onboarding/model/onboarding_model.dart';
 import 'package:flutter_academic_platform/features/onboarding/view/enrollment_onboarding_screen.dart';
@@ -642,6 +644,103 @@ class _FakeScheduleModel implements ScheduleModel {
   }) async {}
 }
 
+class _FakeGovernanceModel implements GovernanceModel {
+  @override
+  Future<void> assignRoleWithPolicy({
+    required UserProfile actor,
+    required UserProfile targetUser,
+    required UserRole newRole,
+    required VerificationStatus newStatus,
+    required List<String> assignedDepartmentIds,
+    bool canManageDepartmentHeads = false,
+    List<String> assignedCourseCodes = const [],
+    bool canApproveStudents = false,
+    bool canManageContentAndSchedules = false,
+    int delegationExpiresAtMillis = 0,
+  }) async {}
+
+  @override
+  Future<StudentRosterCommitResult> commitStudentRosterImport({
+    required UserProfile actor,
+    required String authorizedDepartmentId,
+    required StudentRosterImportAnalysis preview,
+  }) async =>
+      const StudentRosterCommitResult(
+        batchOutcome: BatchCommitOutcome(
+          batchId: 'b1',
+          createdCount: 0,
+          updatedCount: 0,
+          skippedCount: 0,
+          failedCount: 0,
+        ),
+      );
+
+  @override
+  Stream<List<AffiliationChangeRequest>> observeAffiliationChangeRequests(
+    String? departmentId,
+  ) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<StudentRosterEntry>> observeAllRoster() =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<UserProfile>> observeAllUsers() => Stream.value(const []);
+
+  @override
+  Stream<List<AuditLogEntry>> observeAuditLogs(String? departmentId) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<StudentRosterEntry>> observeDepartmentRoster(
+    String departmentId,
+  ) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<UserProfile>> observeDepartmentUsers(String departmentId) =>
+      Stream.value(const []);
+
+  @override
+  Stream<List<ImportBatchRecord>> observeImportBatches(String? departmentId) =>
+      Stream.value(const []);
+
+  @override
+  Future<void> reviewAffiliationChangeRequest({
+    required UserProfile actor,
+    required AffiliationChangeRequest request,
+    required AffiliationRequestStatus decision,
+    required String reviewNote,
+  }) async {}
+
+  @override
+  Future<void> reviewStudentWithPolicy({
+    required UserProfile actor,
+    required UserProfile student,
+    required VerificationStatus newStatus,
+    String reason = '',
+  }) async {}
+
+  @override
+  Future<void> saveDepartment({
+    required UserProfile actor,
+    required Department department,
+  }) async {}
+
+  @override
+  Future<void> saveMajor({
+    required UserProfile actor,
+    required Major major,
+  }) async {}
+
+  @override
+  Future<void> saveStudyGroup({
+    required UserProfile actor,
+    required StudyGroup studyGroup,
+  }) async {}
+}
+
 AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
     AppContainer(
       bootstrap: const FirebaseBootstrapResult(
@@ -658,6 +757,7 @@ AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
       tasksModelOverride: _FakeTasksModel(),
       regulationsModelOverride: _FakeRegulationsModel(),
       scheduleModelOverride: _FakeScheduleModel(),
+      governanceModelOverride: _FakeGovernanceModel(),
       cloudStorageModelOverride: _FakeCloudStorageModel(),
     );
 

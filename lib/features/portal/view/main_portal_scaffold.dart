@@ -11,14 +11,17 @@ import '../../../core/model/academic_enums.dart';
 import '../../../core/model/academic_post.dart';
 import '../../../core/model/batch_commit_models.dart';
 import '../../../core/model/notification_and_audit_models.dart';
+import '../../../core/model/roster_and_import_models.dart';
 import '../../../core/model/user_profile.dart';
 import '../../../core/mvc/ui_state.dart';
-import '../../../core/ui/design_components.dart';
 import '../../../core/ui/portal_tab.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../../announcements/controller/announcements_controller.dart';
 import '../../announcements/view/announcement_feed_screen.dart';
 import '../../announcements/view/post_detail_and_editor_screens.dart';
+import '../../governance/controller/governance_controller.dart';
+import '../../governance/view/admin_management_screen.dart';
+import '../../governance/view/dean_dashboard_screen.dart';
 import '../../notifications/controller/notifications_controller.dart';
 import '../../notifications/view/notifications_screen.dart';
 import '../../profile/controller/profile_controller.dart';
@@ -67,10 +70,12 @@ class _MainPortalHostState extends State<MainPortalHost> {
   late final TasksController _tasksController;
   late final RegulationsController _regulationsController;
   late final ScheduleController _scheduleController;
+  late final GovernanceController _governanceController;
 
   late PortalTab _currentTab;
   AcademicPost? _activeDetailPost;
   bool _isComposing = false;
+  bool _showDeanDashboard = false;
   AcademicPost? _editingPost;
   StreamSubscription<bool>? _connectivitySub;
   bool _isOnline = true;
@@ -111,11 +116,25 @@ class _MainPortalHostState extends State<MainPortalHost> {
       regulationsModel: widget.appContainer.regulationsModel,
       onFeedback: _showSnack,
     );
+    _governanceController = GovernanceController(
+      initialProfile: widget.initialProfile,
+      initialDeptId: initialDept,
+      governanceModel: widget.appContainer.governanceModel,
+      onFeedback: _showSnack,
+    );
     _scheduleController = ScheduleController(
       initialProfile: widget.initialProfile,
       initialDeptId: initialDept,
       scheduleModel: widget.appContainer.scheduleModel,
       onFeedback: _showSnack,
+      approvedUsersProvider: () {
+        final s = _governanceController.usersState;
+        return s is UiSuccess<List<UserProfile>> ? s.data : const [];
+      },
+      departmentRosterProvider: () {
+        final s = _governanceController.rosterState;
+        return s is UiSuccess<List<StudentRosterEntry>> ? s.data : const [];
+      },
     );
     _portalController.addListener(_syncScopes);
 
@@ -143,6 +162,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
     _tasksController.updateScope(p, dept);
     _regulationsController.updateProfile(p);
     _scheduleController.updateScope(p, dept);
+    _governanceController.updateScope(p, dept);
   }
 
   void _showSnack(String message) {
@@ -174,6 +194,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
     _tasksController.dispose();
     _regulationsController.dispose();
     _scheduleController.dispose();
+    _governanceController.dispose();
     _portalController.dispose();
     super.dispose();
   }
@@ -280,10 +301,14 @@ class _MainPortalHostState extends State<MainPortalHost> {
               )
               .toList()
           : const <ScheduleReportItem>[];
+      final usersState = _governanceController.usersState;
+      final userRows = usersState is UiSuccess<List<UserProfile>>
+          ? usersState.data
+          : const <UserProfile>[];
       final csv = GovernanceReportExporter.buildRoleScopedCsv(
         actor: _portalController.profile,
         departments: _portalController.departments,
-        users: const [],
+        users: userRows,
         posts: posts,
         tasks: taskRows,
         schedules: schedRows,
@@ -349,6 +374,7 @@ class _MainPortalHostState extends State<MainPortalHost> {
         _tasksController,
         _regulationsController,
         _scheduleController,
+        _governanceController,
       ]),
       builder: (context, _) {
         final profile = _portalController.profile;
@@ -414,6 +440,27 @@ class _MainPortalHostState extends State<MainPortalHost> {
                 },
               );
             },
+          );
+        }
+
+        if (_showDeanDashboard) {
+          return DeanDashboardScreen(
+            profile: profile,
+            departments: _portalController.departments,
+            selectedDeptId: _portalController.selectedManagementDeptId,
+            usersState: _governanceController.usersState,
+            rosterState: _governanceController.rosterState,
+            schedulesState: _scheduleController.schedulesState,
+            postsState: _announcementsController.postsState,
+            importBatchesState: _governanceController.batchesState,
+            affiliationRequestsState: _governanceController.requestsState,
+            onSelectDepartment: _portalController.selectManagementDepartment,
+            onManageRole: (_) => setState(() {
+              _showDeanDashboard = false;
+              _currentTab = PortalTab.admin;
+            }),
+            onExportCsv: _exportCsv,
+            onBack: () => setState(() => _showDeanDashboard = false),
           );
         }
 
@@ -518,6 +565,19 @@ class _MainPortalHostState extends State<MainPortalHost> {
                   onMarkAllRead:
                       _notificationsController.markAllNotificationsRead,
                 ),
+              PortalTab.admin => AdminManagementScreen(
+                  profile: profile,
+                  controller: _governanceController,
+                  colleges: _portalController.colleges,
+                  departments: _portalController.departments,
+                  majors: _portalController.majors,
+                  studyGroups: _portalController.studyGroups,
+                  onSelectDepartment:
+                      _portalController.selectManagementDepartment,
+                  onOpenDeanDashboard: () =>
+                      setState(() => _showDeanDashboard = true),
+                  onFeedback: _showSnack,
+                ),
               PortalTab.profile => ProfileScreen(
                   profile: profile,
                   email: widget.session.email,
@@ -534,7 +594,6 @@ class _MainPortalHostState extends State<MainPortalHost> {
                   onExportCsv: _exportCsv,
                   onSignOut: _profileController.signOut,
                 ),
-              _ => _PortalTabPlaceholder(tab: _currentTab),
             };
 
             final bodyContent = Column(
@@ -652,28 +711,6 @@ class _OfflineBanner extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PortalTabPlaceholder extends StatelessWidget {
-  const _PortalTabPlaceholder({required this.tab});
-
-  final PortalTab tab;
-
-  @override
-  Widget build(BuildContext context) {
-    final subtitle = switch (tab) {
-      PortalTab.admin => 'سيتم استكمال لوحة الإدارة والعميد في المرحلة 6.',
-      _ => '',
-    };
-
-    return Center(
-      child: EmptyAcademicState(
-        icon: tab.selectedIcon,
-        title: tab.label,
-        subtitle: subtitle,
       ),
     );
   }
