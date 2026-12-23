@@ -1,20 +1,33 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../app_container.dart';
 import '../../../core/config/network_connectivity_observer.dart';
+import '../../../core/model/academic_enums.dart';
+import '../../../core/model/academic_post.dart';
 import '../../../core/model/batch_commit_models.dart';
+import '../../../core/model/notification_and_audit_models.dart';
 import '../../../core/model/user_profile.dart';
+import '../../../core/mvc/ui_state.dart';
 import '../../../core/ui/design_components.dart';
 import '../../../core/ui/portal_tab.dart';
 import '../../../core/ui/theme/app_colors.dart';
+import '../../announcements/controller/announcements_controller.dart';
+import '../../announcements/view/announcement_feed_screen.dart';
+import '../../announcements/view/post_detail_and_editor_screens.dart';
+import '../../notifications/controller/notifications_controller.dart';
+import '../../notifications/view/notifications_screen.dart';
+import '../../profile/controller/profile_controller.dart';
+import '../../profile/view/profile_screen.dart';
 import '../controller/portal_controller.dart';
+import '../model/governance_report_exporter.dart';
 
 /// Adaptive Main Portal Shell mirroring Kotlin `MainPortalScaffold.kt`.
 /// Phone (< 840 px): bottom `NavigationBar`. Tablet/Wide (>= 840 px): `NavigationRail`.
-/// Tab views for Phases 3–6 currently render structured placeholders so navigation,
-/// role gating, offline banner, and deep-link tab routing are already testable.
 class MainPortalHost extends StatefulWidget {
   const MainPortalHost({
     super.key,
@@ -23,7 +36,6 @@ class MainPortalHost extends StatefulWidget {
     required this.appContainer,
     this.initialTabToOpen,
     this.onConsumedInitialTab,
-    this.unreadNotificationsCount = 0,
     this.isOnlineStream,
   });
 
@@ -32,7 +44,6 @@ class MainPortalHost extends StatefulWidget {
   final AppContainer appContainer;
   final PortalTab? initialTabToOpen;
   final VoidCallback? onConsumedInitialTab;
-  final int unreadNotificationsCount;
   final Stream<bool>? isOnlineStream;
 
   @override
@@ -41,7 +52,14 @@ class MainPortalHost extends StatefulWidget {
 
 class _MainPortalHostState extends State<MainPortalHost> {
   late final PortalController _portalController;
+  late final NotificationsController _notificationsController;
+  late final AnnouncementsController _announcementsController;
+  late final ProfileController _profileController;
+
   late PortalTab _currentTab;
+  AcademicPost? _activeDetailPost;
+  bool _isComposing = false;
+  AcademicPost? _editingPost;
   StreamSubscription<bool>? _connectivitySub;
   bool _isOnline = true;
 
@@ -52,6 +70,26 @@ class _MainPortalHostState extends State<MainPortalHost> {
       initialProfile: widget.initialProfile,
       portalModel: widget.appContainer.portalModel,
     );
+    final initialDept = _portalController.selectedManagementDeptId;
+    _notificationsController = NotificationsController(
+      initialProfile: widget.initialProfile,
+      initialDeptId: initialDept,
+      notificationsModel: widget.appContainer.notificationsModel,
+      onFeedback: _showSnack,
+    );
+    _announcementsController = AnnouncementsController(
+      initialProfile: widget.initialProfile,
+      initialDeptId: initialDept,
+      announcementsModel: widget.appContainer.announcementsModel,
+      onFeedback: _showSnack,
+    );
+    _profileController = ProfileController(
+      initialProfile: widget.initialProfile,
+      profileModel: widget.appContainer.profileModel,
+      onFeedback: _showSnack,
+    );
+    _portalController.addListener(_syncScopes);
+
     _currentTab = widget.initialTabToOpen ?? PortalTab.feed;
     if (widget.initialTabToOpen != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -65,6 +103,21 @@ class _MainPortalHostState extends State<MainPortalHost> {
         setState(() => _isOnline = online);
       }
     });
+  }
+
+  void _syncScopes() {
+    final p = _portalController.profile;
+    final dept = _portalController.selectedManagementDeptId;
+    _notificationsController.updateScope(p, dept);
+    _announcementsController.updateScope(p, dept);
+    _profileController.updateProfile(p);
+  }
+
+  void _showSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -82,6 +135,10 @@ class _MainPortalHostState extends State<MainPortalHost> {
   @override
   void dispose() {
     _connectivitySub?.cancel();
+    _portalController.removeListener(_syncScopes);
+    _notificationsController.dispose();
+    _announcementsController.dispose();
+    _profileController.dispose();
     _portalController.dispose();
     super.dispose();
   }
@@ -132,14 +189,181 @@ class _MainPortalHostState extends State<MainPortalHost> {
         PortalTab.profile => 'الملف الأكاديمي',
       };
 
+  Future<void> _exportCsv() async {
+    try {
+      final postsState = _announcementsController.postsState;
+      final posts = postsState is UiSuccess<List<AcademicPost>>
+          ? postsState.data
+          : const <AcademicPost>[];
+      final csv = GovernanceReportExporter.buildRoleScopedCsv(
+        actor: _portalController.profile,
+        departments: _portalController.departments,
+        users: const [],
+        posts: posts,
+        tasks: const [],
+        schedules: const [],
+        regulations: const [],
+        completedTaskIds: const {},
+      );
+      final dir = await getTemporaryDirectory();
+      final name =
+          'academic_summary_${_portalController.profile.role.wireName.toLowerCase()}.csv';
+      final file = File('${dir.path}${Platform.pathSeparator}$name');
+      await file.writeAsString(csv);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'text/csv')],
+          subject: 'تقرير ملخص أكاديمي',
+        ),
+      );
+    } catch (e) {
+      _showSnack('تعذر تصدير التقرير: $e');
+    }
+  }
+
+  Future<void> _handleNotificationTap(TargetedNotification notif) async {
+    unawaited(_notificationsController.markNotificationRead(notif.id));
+    if (notif.category == PostCategory.schedule) {
+      setState(() => _currentTab = PortalTab.schedule);
+      return;
+    }
+    if (notif.category == PostCategory.task) {
+      setState(() => _currentTab = PortalTab.tasks);
+      return;
+    }
+    if (notif.category == PostCategory.regulation) {
+      setState(() => _currentTab = PortalTab.regulations);
+      return;
+    }
+    if (notif.postId.trim().isNotEmpty) {
+      final post = await _announcementsController.getPostById(notif.postId);
+      if (post != null && mounted) {
+        setState(() => _activeDetailPost = post);
+        return;
+      }
+    }
+    setState(() => _currentTab = PortalTab.feed);
+  }
+
+  bool _canCompose(UserProfile profile) =>
+      profile.isSystemAdmin ||
+      profile.isDepartmentHead ||
+      (profile.isDean &&
+          profile.canManageContentAndSchedules &&
+          profile.hasActiveDelegation()) ||
+      (profile.isFacultyMember && profile.assignedCourseCodes.isNotEmpty);
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: _portalController,
+      listenable: Listenable.merge([
+        _portalController,
+        _notificationsController,
+        _announcementsController,
+        _profileController,
+      ]),
       builder: (context, _) {
         final profile = _portalController.profile;
+
+        if (_isComposing) {
+          return AnnouncementComposerScreen(
+            existingPost: _editingPost,
+            profile: profile,
+            departments: _portalController.departments,
+            majors: _portalController.majors,
+            studyGroups: _portalController.studyGroups,
+            defaultDepartmentId: _portalController.selectedManagementDeptId,
+            isBusy: _announcementsController.isBusy,
+            uploadProgress: _announcementsController.uploadProgress,
+            onBack: () => setState(() {
+              _isComposing = false;
+              _editingPost = null;
+            }),
+            onFeedback: _showSnack,
+            onSave: ({
+              existingPost,
+              required title,
+              required content,
+              required announcementType,
+              required pinned,
+              required status,
+              required collegeId,
+              required departmentId,
+              required majorId,
+              required groupId,
+              required academicYear,
+              required attachments,
+              required notifyAudience,
+              required scope,
+              required courseCode,
+              required isSharedCourse,
+            }) {
+              _announcementsController.savePost(
+                existingPost: existingPost,
+                title: title,
+                content: content,
+                category: PostCategory.announcement,
+                status: status,
+                collegeId: collegeId,
+                departmentId: departmentId,
+                majorId: majorId,
+                groupId: groupId,
+                academicYear: academicYear,
+                attachments: attachments,
+                notifyAudience: notifyAudience,
+                pinned: pinned,
+                announcementType: announcementType,
+                scope: scope,
+                courseCode: courseCode,
+                isSharedCourse: isSharedCourse,
+                onSaved: (_) {
+                  if (mounted) {
+                    setState(() {
+                      _isComposing = false;
+                      _editingPost = null;
+                    });
+                  }
+                },
+              );
+            },
+          );
+        }
+
+        if (_activeDetailPost != null) {
+          final currentDetail = _activeDetailPost!;
+          return PostDetailScreen(
+            post: currentDetail,
+            profile: profile,
+            departments: _portalController.departments,
+            majors: _portalController.majors,
+            onBack: () => setState(() => _activeDetailPost = null),
+            onFeedback: _showSnack,
+            onEdit: () => setState(() {
+              _editingPost = currentDetail;
+              _activeDetailPost = null;
+              _isComposing = true;
+            }),
+            onTogglePin: (pinned) async {
+              await _announcementsController.toggleAnnouncementPinned(
+                currentDetail,
+                pinned,
+              );
+              if (mounted) setState(() => _activeDetailPost = null);
+            },
+            onChangeStatus: (status, notify) async {
+              await _announcementsController.changePostStatus(
+                currentDetail,
+                status,
+                sendNotification: notify,
+              );
+              if (mounted) setState(() => _activeDetailPost = null);
+            },
+          );
+        }
+
         final bottomTabs = _bottomTabs(profile);
         final railTabs = _railTabs(profile);
+        final unreadCount = _notificationsController.unreadCount;
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -147,16 +371,57 @@ class _MainPortalHostState extends State<MainPortalHost> {
             final bottomIndex = bottomTabs.indexOf(_currentTab);
             final railIndex = railTabs.indexOf(_currentTab);
 
+            final tabView = switch (_currentTab) {
+              PortalTab.feed => AnnouncementFeedScreen(
+                  profile: profile,
+                  announcementsState:
+                      _announcementsController.announcementsState,
+                  departments: _portalController.departments,
+                  majors: _portalController.majors,
+                  searchQuery: _announcementsController.searchQuery,
+                  selectedType: _announcementsController.selectedTypeFilter,
+                  onSearchChanged: _announcementsController.updateSearchQuery,
+                  onTypeFilterChanged:
+                      _announcementsController.selectTypeFilter,
+                  onPostTap: (post) =>
+                      setState(() => _activeDetailPost = post),
+                  onTogglePin: _announcementsController.toggleAnnouncementPinned,
+                  canCompose: _canCompose(profile),
+                  onComposeTap: () => setState(() {
+                    _editingPost = null;
+                    _isComposing = true;
+                  }),
+                ),
+              PortalTab.notifications => NotificationsScreen(
+                  notificationsState:
+                      _notificationsController.notificationsState,
+                  onNotificationTap: _handleNotificationTap,
+                  onMarkAllRead:
+                      _notificationsController.markAllNotificationsRead,
+                ),
+              PortalTab.profile => ProfileScreen(
+                  profile: profile,
+                  email: widget.session.email,
+                  colleges: _portalController.colleges,
+                  departments: _portalController.departments,
+                  majors: _portalController.majors,
+                  studyGroups: _portalController.studyGroups,
+                  affiliationRequests: _profileController.myRequests,
+                  isBusy: _profileController.isBusy,
+                  onToggleNotifications:
+                      _profileController.toggleNotificationsEnabled,
+                  onSubmitAffiliationChangeRequest:
+                      _profileController.submitAffiliationChangeRequest,
+                  onExportCsv: _exportCsv,
+                  onSignOut: _profileController.signOut,
+                ),
+              _ => _PortalTabPlaceholder(tab: _currentTab),
+            };
+
             final bodyContent = Column(
               children: [
                 if (!_isOnline) const _OfflineBanner(),
-                Expanded(
-                  child: _PortalTabPlaceholder(
-                    tab: _currentTab,
-                    profile: profile,
-                    onSignOut: widget.appContainer.authModel.signOut,
-                  ),
-                ),
+                Expanded(child: tabView),
               ],
             );
 
@@ -173,8 +438,8 @@ class _MainPortalHostState extends State<MainPortalHost> {
                       onPressed: () =>
                           setState(() => _currentTab = PortalTab.notifications),
                       icon: Badge(
-                        isLabelVisible: widget.unreadNotificationsCount > 0,
-                        label: Text('${widget.unreadNotificationsCount}'),
+                        isLabelVisible: unreadCount > 0,
+                        label: Text('$unreadCount'),
                         child: const Icon(Icons.notifications_rounded),
                       ),
                     ),
@@ -199,7 +464,13 @@ class _MainPortalHostState extends State<MainPortalHost> {
                           destinations: railTabs
                               .map(
                                 (tab) => NavigationRailDestination(
-                                  icon: Icon(tab.unselectedIcon),
+                                  icon: tab == PortalTab.notifications &&
+                                          unreadCount > 0
+                                      ? Badge(
+                                          label: Text('$unreadCount'),
+                                          child: Icon(tab.unselectedIcon),
+                                        )
+                                      : Icon(tab.unselectedIcon),
                                   selectedIcon: Icon(tab.selectedIcon),
                                   label: Text(tab.label),
                                 ),
@@ -268,28 +539,19 @@ class _OfflineBanner extends StatelessWidget {
 }
 
 class _PortalTabPlaceholder extends StatelessWidget {
-  const _PortalTabPlaceholder({
-    required this.tab,
-    required this.profile,
-    required this.onSignOut,
-  });
+  const _PortalTabPlaceholder({required this.tab});
 
   final PortalTab tab;
-  final UserProfile profile;
-  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
     final subtitle = switch (tab) {
-      PortalTab.feed ||
-      PortalTab.notifications ||
-      PortalTab.profile =>
-        'سيتم استكمال هذه الشاشة في المرحلة 3 (${profile.role.arabicLabel}).',
       PortalTab.tasks ||
       PortalTab.regulations =>
         'سيتم استكمال هذه الشاشة في المرحلة 4.',
       PortalTab.schedule => 'سيتم استكمال جدول المحاضرات والاستيراد في المرحلة 5.',
       PortalTab.admin => 'سيتم استكمال لوحة الإدارة والعميد في المرحلة 6.',
+      _ => '',
     };
 
     return Center(
@@ -297,13 +559,6 @@ class _PortalTabPlaceholder extends StatelessWidget {
         icon: tab.selectedIcon,
         title: tab.label,
         subtitle: subtitle,
-        action: tab == PortalTab.profile
-            ? OutlinedButton.icon(
-                onPressed: onSignOut,
-                icon: const Icon(Icons.logout_rounded),
-                label: const Text('تسجيل الخروج'),
-              )
-            : null,
       ),
     );
   }

@@ -9,12 +9,15 @@ import 'core/identity/user_profile_model.dart';
 import 'core/notifications/fcm_token_model.dart';
 import 'core/roster/roster_model.dart';
 import 'core/storage/cloud_storage_model.dart';
+import 'features/announcements/model/announcements_model.dart';
 import 'features/auth/model/auth_model.dart';
+import 'features/notifications/model/notifications_model.dart';
 import 'features/onboarding/model/onboarding_model.dart';
 import 'features/portal/model/portal_model.dart';
+import 'features/profile/model/profile_model.dart';
 
 /// Dependency injection container mirroring Kotlin `AppContainer.kt`.
-/// Remaining feature models will be added in Phases 3–6.
+/// Remaining feature models (Tasks, Regulations, Schedule, Governance) will be added in Phases 4–6.
 class AppContainer {
   AppContainer({
     required this.bootstrap,
@@ -23,6 +26,9 @@ class AppContainer {
     this.catalogModelOverride,
     this.rosterModelOverride,
     this.auditModelOverride,
+    this.notificationsModelOverride,
+    this.announcementsModelOverride,
+    this.profileModelOverride,
   });
 
   final FirebaseBootstrapResult bootstrap;
@@ -31,6 +37,9 @@ class AppContainer {
   final CatalogModel? catalogModelOverride;
   final RosterModel? rosterModelOverride;
   final AuditModel? auditModelOverride;
+  final NotificationsModel? notificationsModelOverride;
+  final AnnouncementsModel? announcementsModelOverride;
+  final ProfileModel? profileModelOverride;
 
   /// CRITICAL: Always targets the named Firestore database ID.
   late final FirebaseFirestore firestore = bootstrap.firestore;
@@ -65,6 +74,27 @@ class AppContainer {
 
   late final FcmTokenModel fcmTokenModel =
       FirestoreFcmTokenModel(db: firestore);
+
+  late final NotificationsModel notificationsModel =
+      notificationsModelOverride ?? FirestoreNotificationsModel(db: firestore);
+
+  late final AnnouncementsModel announcementsModel =
+      announcementsModelOverride ??
+          FirestoreAnnouncementsModel(
+            db: firestore,
+            auditModel: auditModel,
+            notificationDispatcher: notificationsModel,
+            cloudStorageModel: cloudStorageModel,
+          );
+
+  late final ProfileModel profileModel = profileModelOverride ??
+      FirestoreProfileModel(
+        authModel: authModel,
+        userProfileModel: userProfileModel,
+        rosterModel: rosterModel,
+        auditModel: auditModel,
+        fcmTokenModel: fcmTokenModel,
+      );
 
   late final OnboardingModel onboardingModel = OnboardingModel(
     authModel: authModel,

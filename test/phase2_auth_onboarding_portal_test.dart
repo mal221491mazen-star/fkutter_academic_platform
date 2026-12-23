@@ -10,18 +10,22 @@ import 'package:flutter_academic_platform/core/model/academic_catalog_models.dar
 import 'package:flutter_academic_platform/core/model/academic_enums.dart';
 import 'package:flutter_academic_platform/core/model/academic_post.dart';
 import 'package:flutter_academic_platform/core/model/batch_commit_models.dart';
+import 'package:flutter_academic_platform/core/model/notification_and_audit_models.dart';
 import 'package:flutter_academic_platform/core/model/roster_and_import_models.dart';
 import 'package:flutter_academic_platform/core/model/user_profile.dart';
 import 'package:flutter_academic_platform/core/roster/roster_model.dart';
 import 'package:flutter_academic_platform/core/ui/theme/app_theme.dart';
+import 'package:flutter_academic_platform/features/announcements/model/announcements_model.dart';
 import 'package:flutter_academic_platform/features/auth/controller/auth_controller.dart';
 import 'package:flutter_academic_platform/features/auth/model/auth_model.dart';
 import 'package:flutter_academic_platform/features/auth/view/auth_screen.dart';
+import 'package:flutter_academic_platform/features/notifications/model/notifications_model.dart';
 import 'package:flutter_academic_platform/features/onboarding/model/onboarding_model.dart';
 import 'package:flutter_academic_platform/features/onboarding/view/enrollment_onboarding_screen.dart';
 import 'package:flutter_academic_platform/features/onboarding/view/verification_pending_screen.dart';
 import 'package:flutter_academic_platform/features/portal/model/governance_report_exporter.dart';
 import 'package:flutter_academic_platform/features/portal/view/main_portal_scaffold.dart';
+import 'package:flutter_academic_platform/features/profile/model/profile_model.dart';
 import 'package:flutter_academic_platform/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -237,6 +241,134 @@ Widget _wrapRtl(Widget home) => MaterialApp(
       home: Directionality(textDirection: TextDirection.rtl, child: home),
     );
 
+class _FakeNotificationsModel implements NotificationsModel {
+  @override
+  Future<String> createTargetedNotification({
+    required String postId,
+    required String title,
+    required String body,
+    required PostCategory category,
+    required String departmentId,
+    required String majorId,
+    required String groupId,
+    required AcademicYear academicYear,
+    required String createdByUid,
+    AcademicPostScope scope = AcademicPostScope.department,
+  }) async =>
+      'n1';
+  @override
+  Future<void> markNotificationRead(String uid, String notificationId) async {}
+  @override
+  Stream<List<TargetedNotification>> observeAllNotifications() =>
+      Stream.value(const []);
+  @override
+  Stream<List<TargetedNotification>> observeDepartmentNotifications(
+    String departmentId,
+  ) =>
+      Stream.value(const []);
+  @override
+  Stream<List<NotificationDispatchLog>> observeNotificationDispatches(
+    String? departmentId,
+  ) =>
+      Stream.value(const []);
+  @override
+  Stream<List<TargetedNotification>> observeNotificationsForStudent(
+    UserProfile profile,
+  ) =>
+      Stream.value(const []);
+  @override
+  Stream<Set<String>> observeReadNotificationIds(String uid) =>
+      Stream.value(const {});
+  @override
+  Future<void> recordNotificationDispatchLog(
+    NotificationDispatchLog log,
+  ) async {}
+}
+
+class _FakeAnnouncementsModel implements AnnouncementsModel {
+  @override
+  Future<void> changePostStatus({
+    required UserProfile actor,
+    required AcademicPost post,
+    required PostStatus newStatus,
+    required bool sendNotificationOnPublish,
+  }) async {}
+  @override
+  Future<AcademicPost?> getPostById(String postId) async => null;
+  @override
+  Stream<List<AcademicPost>> observeAllPosts() => Stream.value(const []);
+  @override
+  Stream<List<AcademicPost>> observeDepartmentPosts(String departmentId) =>
+      Stream.value(const []);
+  @override
+  Stream<List<AcademicPost>> observePublishedPostsForStudent(
+    UserProfile profile,
+  ) =>
+      Stream.value(const []);
+  @override
+  Stream<List<AcademicPost>> observeRecentAnnouncements(
+    UserProfile profile, {
+    String? managementDeptId,
+  }) =>
+      Stream.value(const []);
+  @override
+  Future<String> savePostWithPolicy({
+    required UserProfile actor,
+    AcademicPost? existingPost,
+    required String title,
+    required String content,
+    required PostCategory category,
+    required PostStatus status,
+    required String collegeId,
+    required String departmentId,
+    required String majorId,
+    String groupId = '',
+    required AcademicYear academicYear,
+    int? dueAtMillis,
+    String? courseName,
+    String? taskInstructions,
+    required List<PostAttachment> attachments,
+    required bool notifyAudience,
+    bool pinned = false,
+    AnnouncementType announcementType = AnnouncementType.generalNews,
+    AcademicPostScope scope = AcademicPostScope.department,
+    String courseCode = '',
+    bool isSharedCourse = false,
+    void Function(UploadProgressState)? onUploadProgress,
+  }) async =>
+      'p1';
+  @override
+  Future<void> toggleAnnouncementPin({
+    required UserProfile actor,
+    required AcademicPost post,
+    required bool pinned,
+  }) async {}
+}
+
+class _FakeProfileModel implements ProfileModel {
+  @override
+  Stream<List<AffiliationChangeRequest>> observeMyAffiliationChangeRequests(
+    String uid,
+  ) =>
+      Stream.value(const []);
+  @override
+  Future<void> signOut({String uid = ''}) async {}
+  @override
+  Future<String> submitAffiliationChangeRequest({
+    required UserProfile actor,
+    required String requestedStudentNumber,
+    required String requestedCollegeId,
+    required String requestedDepartmentId,
+    required String requestedMajorId,
+    required String requestedGroupId,
+    required AcademicYear requestedAcademicYear,
+    required String reason,
+  }) async =>
+      'req1';
+  @override
+  Future<void> updateNotificationsEnabled(String uid, bool enabled) async {}
+}
+
 AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
     AppContainer(
       bootstrap: const FirebaseBootstrapResult(
@@ -247,6 +379,9 @@ AppContainer _fakeContainer(UserProfile? profile, _FakeAuthModel auth) =>
       userProfileModelOverride: _FakeUserProfileModel(profile),
       catalogModelOverride: _FakeCatalogModel(),
       rosterModelOverride: _FakeRosterModel(),
+      notificationsModelOverride: _FakeNotificationsModel(),
+      announcementsModelOverride: _FakeAnnouncementsModel(),
+      profileModelOverride: _FakeProfileModel(),
     );
 
 void main() {
