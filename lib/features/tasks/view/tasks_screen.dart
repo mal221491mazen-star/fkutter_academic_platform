@@ -70,6 +70,13 @@ class TasksScreen extends StatefulWidget {
 
 class _TasksScreenState extends State<TasksScreen> {
   _TaskFilter _filter = _TaskFilter.all;
+  final _searchCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   bool get _canCreate =>
       widget.profile.isSystemAdmin ||
@@ -80,27 +87,128 @@ class _TasksScreenState extends State<TasksScreen> {
       (widget.profile.isFacultyMember &&
           widget.profile.assignedCourseCodes.isNotEmpty);
 
-  List<AcademicTask> _applyFilter(List<AcademicTask> all) => switch (_filter) {
-        _TaskFilter.all => all,
-        _TaskFilter.pending => all.where((t) => !t.completed).toList(),
-        _TaskFilter.completed => all.where((t) => t.completed).toList(),
-        _TaskFilter.overdue => all.where((t) => t.isOverdue()).toList(),
+  List<AcademicTask> _applyFilter(List<AcademicTask> all) {
+    final q = _searchCtrl.text.trim().toLowerCase();
+    return all.where((t) {
+      final statusOk = switch (_filter) {
+        _TaskFilter.all => true,
+        _TaskFilter.pending => !t.completed,
+        _TaskFilter.completed => t.completed,
+        _TaskFilter.overdue => t.isOverdue(),
       };
+      if (!statusOk) return false;
+      if (q.isEmpty) return true;
+      return t.title.toLowerCase().contains(q) ||
+          t.courseCode.toLowerCase().contains(q) ||
+          t.courseName.toLowerCase().contains(q);
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final allTasks = widget.tasksState is UiSuccess<List<AcademicTask>>
+        ? (widget.tasksState as UiSuccess<List<AcademicTask>>).data
+        : const <AcademicTask>[];
+    final completedCount = allTasks.where((t) => t.completed).length;
+    final overdueCount = allTasks.where((t) => t.isOverdue()).length;
+    final progress =
+        allTasks.isEmpty ? 0.0 : completedCount / allTasks.length;
 
     return Stack(
       children: [
         Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 780),
+            constraints: const BoxConstraints(maxWidth: 820),
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(22),
+                      gradient: LinearGradient(
+                        colors: [
+                          scheme.primary,
+                          scheme.primary.withValues(alpha: 0.84),
+                        ],
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'المهام والواجبات الأكاديمية',
+                                    style:
+                                        theme.textTheme.titleMedium?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    'مكتمل $completedCount من ${allTasks.length} • متأخرة: $overdueCount',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.secondary,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '${(progress * 100).round()}%',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 7,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.24),
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(scheme.secondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                  child: AcademicPillSearchBar(
+                    controller: _searchCtrl,
+                    onChanged: (_) => setState(() {}),
+                    placeholderText: 'ابحث باسم المهمة أو رمز المقرر...',
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   child: Row(
                     children: [
                       const Icon(Icons.notifications_active_outlined, size: 18),

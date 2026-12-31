@@ -38,8 +38,15 @@ class RegulationsScreen extends StatefulWidget {
 
 class _RegulationsScreenState extends State<RegulationsScreen> {
   RegulationScope? _scopeFilter;
+  final _searchCtrl = TextEditingController();
   final Set<String> _cachedIds = {};
   final Set<String> _downloadingIds = {};
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _refreshCachedFlags(List<RegulationDocument> regs) async {
     try {
@@ -135,12 +142,86 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final allRegs =
+        widget.regulationsState is UiSuccess<List<RegulationDocument>>
+            ? (widget.regulationsState as UiSuccess<List<RegulationDocument>>)
+                .data
+            : const <RegulationDocument>[];
+    final univCount =
+        allRegs.where((r) => r.scope == RegulationScope.university).length;
+    final deptCount =
+        allRegs.where((r) => r.scope == RegulationScope.department).length;
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
+        constraints: const BoxConstraints(maxWidth: 820),
         child: Column(
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  gradient: LinearGradient(
+                    colors: [
+                      scheme.primary,
+                      scheme.primary.withValues(alpha: 0.84),
+                    ],
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'اللوائح والأدلة الأكاديمية',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            'لوائح الجامعة: $univCount • لوائح القسم: $deptCount',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.secondary,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${allRegs.length} PDF',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: AcademicPillSearchBar(
+                controller: _searchCtrl,
+                onChanged: (_) => setState(() {}),
+                placeholderText: 'ابحث في اللوائح والأدلة...',
+              ),
+            ),
             SizedBox(
               height: 48,
               child: ListView(
@@ -187,9 +268,16 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
                         _refreshCachedFlags(data);
                       }
                     });
-                    final filtered = _scopeFilter == null
-                        ? data
-                        : data.where((r) => r.scope == _scopeFilter).toList();
+                    final q = _searchCtrl.text.trim().toLowerCase();
+                    final filtered = data.where((r) {
+                      if (_scopeFilter != null && r.scope != _scopeFilter) {
+                        return false;
+                      }
+                      if (q.isEmpty) return true;
+                      return r.title.toLowerCase().contains(q) ||
+                          r.description.toLowerCase().contains(q) ||
+                          r.documentCode.toLowerCase().contains(q);
+                    }).toList();
                     if (filtered.isEmpty) {
                       return const Center(
                         child: EmptyAcademicState(

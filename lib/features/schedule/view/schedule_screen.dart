@@ -13,9 +13,20 @@ import '../model/schedule_exception.dart';
 import '../model/schedule_import_analyzer.dart';
 import '../model/schedule_model.dart';
 
-/// Weekly schedule view with Sat–Thu tabs, session color chips, schedule exceptions,
-/// ICS/PDF export, and conflict-checked Excel/CSV import preview.
-class ScheduleScreen extends StatelessWidget {
+enum _ScheduleViewMode {
+  cards('بطاقات', Icons.view_agenda_rounded),
+  table('جدول منظم', Icons.table_rows_rounded),
+  matrix('شبكة الأسبوع', Icons.grid_view_rounded);
+
+  const _ScheduleViewMode(this.arabicLabel, this.icon);
+  final String arabicLabel;
+  final IconData icon;
+}
+
+/// Weekly schedule view matching Kotlin `ScheduleScreen.kt`:
+/// Cards / Table / Matrix view modes, Sat–Thu tabs, session color chips,
+/// schedule exceptions, ICS/PDF export, and conflict-checked Excel/CSV import preview.
+class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({
     super.key,
     required this.profile,
@@ -32,6 +43,20 @@ class ScheduleScreen extends StatelessWidget {
   final List<Major> majors;
   final List<StudyGroup> studyGroups;
   final void Function(String message) onFeedback;
+
+  @override
+  State<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+class _ScheduleScreenState extends State<ScheduleScreen> {
+  _ScheduleViewMode _viewMode = _ScheduleViewMode.cards;
+
+  UserProfile get profile => widget.profile;
+  ScheduleController get controller => widget.controller;
+  List<Department> get departments => widget.departments;
+  List<Major> get majors => widget.majors;
+  List<StudyGroup> get studyGroups => widget.studyGroups;
+  void Function(String message) get onFeedback => widget.onFeedback;
 
   String _activeDeptId() => controller.resolveActiveManagementDeptId(departments);
 
@@ -54,8 +79,89 @@ class ScheduleScreen extends StatelessWidget {
     final selectedDay = controller.selectedDay;
     final importState = controller.importState;
 
+    final allEntries = schedulesState is UiSuccess<List<CourseScheduleEntry>>
+        ? schedulesState.data
+        : const <CourseScheduleEntry>[];
+    final todayDay = WeekdayArabic.todayOrSaturday();
+    final todayCount =
+        allEntries.where((e) => e.dayOfWeek == todayDay).length;
+    final excCount = exceptionsState is UiSuccess<List<ScheduleException>>
+        ? exceptionsState.data
+            .where((e) => e.status == ScheduleChangeStatus.published)
+            .length
+        : 0;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                colors: [
+                  scheme.primary,
+                  scheme.primary.withValues(alpha: 0.84),
+                ],
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'جدول المحاضرات الأسبوعي',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'إجمالي الحصص: ${allEntries.length} • استثناءات نشطة: $excCount',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.secondary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        todayDay.arabicLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        '$todayCount حصة',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         _ScheduleToolbar(
           canManageSchedule: canManage,
           canCreateException: canCreateExc,
@@ -70,6 +176,25 @@ class ScheduleScreen extends StatelessWidget {
           ),
           onAddEntry: () => _showEntryEditor(context),
           onAddException: () => _showExceptionEditor(context),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: Row(
+            children: _ScheduleViewMode.values
+                .map(
+                  (mode) => Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: ChoiceChip(
+                      avatar: Icon(mode.icon, size: 16),
+                      selected: _viewMode == mode,
+                      label: Text(mode.arabicLabel),
+                      onSelected: (_) => setState(() => _viewMode = mode),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
         ),
         if (importState.parseError != null && importState.analysis == null)
           Padding(
@@ -93,30 +218,46 @@ class ScheduleScreen extends StatelessWidget {
               onOpenDetails: () => _showImportPreviewSheet(context, importState),
             ),
           ),
-        _DaySelectorBar(
-          selectedDay: selectedDay,
-          schedulesState: schedulesState,
-          onDaySelected: controller.selectDay,
-        ),
-        Expanded(
-          child: _ScheduleBody(
-            profile: profile,
+        if (_viewMode == _ScheduleViewMode.cards)
+          _DaySelectorBar(
             selectedDay: selectedDay,
             schedulesState: schedulesState,
-            exceptionsState: exceptionsState,
-            canManage: canManage,
-            onEditEntry: (entry) => _showEntryEditor(context, existing: entry),
-            onDeleteEntry: (entry) => _confirmArchiveEntry(context, entry),
-            onSeedSample: () => controller.seedSampleSchedule(departments),
-            onUpdateExceptionStatus: (exc, status) =>
-                controller.updateScheduleExceptionStatus(
-              exc,
-              status,
-              notifyAudience: status == ScheduleChangeStatus.published ||
-                  status == ScheduleChangeStatus.cancelled,
-            ),
-            onFeedback: onFeedback,
+            onDaySelected: controller.selectDay,
           ),
+        Expanded(
+          child: switch (_viewMode) {
+            _ScheduleViewMode.cards => _ScheduleBody(
+                profile: profile,
+                selectedDay: selectedDay,
+                schedulesState: schedulesState,
+                exceptionsState: exceptionsState,
+                canManage: canManage,
+                onEditEntry: (entry) =>
+                    _showEntryEditor(context, existing: entry),
+                onDeleteEntry: (entry) => _confirmArchiveEntry(context, entry),
+                onSeedSample: () => controller.seedSampleSchedule(departments),
+                onUpdateExceptionStatus: (exc, status) =>
+                    controller.updateScheduleExceptionStatus(
+                  exc,
+                  status,
+                  notifyAudience: status == ScheduleChangeStatus.published ||
+                      status == ScheduleChangeStatus.cancelled,
+                ),
+                onFeedback: onFeedback,
+              ),
+            _ScheduleViewMode.table => _ScheduleTableView(
+                schedulesState: schedulesState,
+                canManage: canManage,
+                onEditEntry: (entry) =>
+                    _showEntryEditor(context, existing: entry),
+              ),
+            _ScheduleViewMode.matrix => _ScheduleMatrixView(
+                schedulesState: schedulesState,
+                onTapEntry: canManage
+                    ? (entry) => _showEntryEditor(context, existing: entry)
+                    : null,
+              ),
+          },
         ),
       ],
     );
@@ -1741,6 +1882,358 @@ class _ScheduleExceptionSheetState extends State<_ScheduleExceptionSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ScheduleTableView extends StatelessWidget {
+  const _ScheduleTableView({
+    required this.schedulesState,
+    required this.canManage,
+    required this.onEditEntry,
+  });
+
+  final UiState<List<CourseScheduleEntry>> schedulesState;
+  final bool canManage;
+  final ValueChanged<CourseScheduleEntry> onEditEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (schedulesState is UiLoading<List<CourseScheduleEntry>>) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (schedulesState is UiError<List<CourseScheduleEntry>>) {
+      return Center(
+        child: EmptyAcademicState(
+          icon: Icons.error_outline_rounded,
+          title: 'تعذر تحميل الجدول',
+          subtitle:
+              (schedulesState as UiError<List<CourseScheduleEntry>>).message,
+        ),
+      );
+    }
+    final all = (schedulesState as UiSuccess<List<CourseScheduleEntry>>).data;
+    if (all.isEmpty) {
+      return const Center(
+        child: EmptyAcademicState(
+          icon: Icons.table_rows_rounded,
+          title: 'لا توجد حصص في الجدول',
+          subtitle: 'لم يتم نشر الجدول الدراسي بعد.',
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        for (final day in WeekdayArabic.values) ...[
+          () {
+            final items = all.where((e) => e.dayOfWeek == day).toList()
+              ..sort((a, b) => a.startTime.compareTo(b.startTime));
+            if (items.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 10, bottom: 6),
+                  child: Row(
+                    children: [
+                      Text(
+                        day.arabicLabel,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '(${items.length})',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < items.length; i++) ...[
+                        if (i > 0) const Divider(height: 1),
+                        _TableRowItem(
+                          entry: items[i],
+                          onTap:
+                              canManage ? () => onEditEntry(items[i]) : null,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }(),
+        ],
+      ],
+    );
+  }
+}
+
+class _TableRowItem extends StatelessWidget {
+  const _TableRowItem({required this.entry, this.onTap});
+
+  final CourseScheduleEntry entry;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (entry.sessionType) {
+      SessionType.lecture => (AppColors.lectureBg, AppColors.lectureFg),
+      SessionType.lab => (AppColors.labBg, AppColors.labFg),
+      SessionType.tutorial => (AppColors.tutorialBg, AppColors.tutorialFg),
+    };
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Container(width: 5, color: fg),
+            Expanded(
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 64,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            entry.startTime,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: fg,
+                            ),
+                          ),
+                          Text(
+                            entry.endTime,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${entry.courseName} (${entry.courseCode})',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            [entry.room, entry.instructorName]
+                                .where((s) => s.trim().isNotEmpty)
+                                .join(' • '),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    StatusPill(
+                      label: entry.sessionType.arabicLabel,
+                      bg: bg,
+                      fg: fg,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleMatrixView extends StatelessWidget {
+  const _ScheduleMatrixView({
+    required this.schedulesState,
+    this.onTapEntry,
+  });
+
+  final UiState<List<CourseScheduleEntry>> schedulesState;
+  final ValueChanged<CourseScheduleEntry>? onTapEntry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (schedulesState is UiLoading<List<CourseScheduleEntry>>) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (schedulesState is UiError<List<CourseScheduleEntry>>) {
+      return Center(
+        child: EmptyAcademicState(
+          icon: Icons.error_outline_rounded,
+          title: 'تعذر تحميل الشبكة',
+          subtitle:
+              (schedulesState as UiError<List<CourseScheduleEntry>>).message,
+        ),
+      );
+    }
+    final all = (schedulesState as UiSuccess<List<CourseScheduleEntry>>).data;
+    if (all.isEmpty) {
+      return const Center(
+        child: EmptyAcademicState(
+          icon: Icons.grid_view_rounded,
+          title: 'لا توجد حصص في الجدول',
+          subtitle: 'لم يتم نشر الجدول الدراسي بعد.',
+        ),
+      );
+    }
+
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: WeekdayArabic.values.map((day) {
+          final items = all.where((e) => e.dayOfWeek == day).toList()
+            ..sort((a, b) => a.startTime.compareTo(b.startTime));
+          return Container(
+            width: 172,
+            margin: const EdgeInsetsDirectional.only(end: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${day.arabicLabel} (${items.length})',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (items.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest
+                          .withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'لا توجد حصص',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  for (final entry in items) ...[
+                    () {
+                      final (bg, fg) = switch (entry.sessionType) {
+                        SessionType.lecture => (
+                            AppColors.lectureBg,
+                            AppColors.lectureFg
+                          ),
+                        SessionType.lab => (AppColors.labBg, AppColors.labFg),
+                        SessionType.tutorial => (
+                            AppColors.tutorialBg,
+                            AppColors.tutorialFg
+                          ),
+                      };
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Material(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: onTapEntry == null
+                                ? null
+                                : () => onTapEntry!(entry),
+                            child: Padding(
+                              padding: const EdgeInsets.all(10),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${entry.startTime} - ${entry.endTime}',
+                                    style:
+                                        theme.textTheme.labelSmall?.copyWith(
+                                      color: fg,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    entry.courseCode,
+                                    style:
+                                        theme.textTheme.labelMedium?.copyWith(
+                                      color: fg,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    entry.courseName,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: fg,
+                                    ),
+                                  ),
+                                  if (entry.room.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      entry.room,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
+                                        color: fg.withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }(),
+                  ],
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
