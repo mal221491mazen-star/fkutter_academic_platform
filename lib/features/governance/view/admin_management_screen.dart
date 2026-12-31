@@ -75,45 +75,110 @@ class _AdminManagementScreenState extends State<AdminManagementScreen>
             .where((d) => profile.assignedDepartmentIds.contains(d.id))
             .toList();
     final activeDeptId = _activeDeptId();
+    final usersState = widget.controller.usersState;
+    final allUsers = usersState is UiSuccess<List<UserProfile>>
+        ? usersState.data
+        : const <UserProfile>[];
+    final pendingCount = allUsers
+        .where((u) => u.verificationStatus == VerificationStatus.pending)
+        .length;
+    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(
-            children: [
-              if (visibleDepts.length > 1)
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              gradient: LinearGradient(
+                colors: [
+                  scheme.primary,
+                  scheme.primary.withValues(alpha: 0.84),
+                ],
+              ),
+            ),
+            child: Row(
+              children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: visibleDepts
-                          .map(
-                            (d) => Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 6),
-                              child: ChoiceChip(
-                                selected: d.id == activeDeptId,
-                                label: Text(d.nameAr),
-                                onSelected: (_) =>
-                                    widget.onSelectDepartment(d.id),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'لوحة الحوكمة وإدارة القسم',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'إجمالي الحسابات: ${allUsers.length} • قيد المراجعة: $pendingCount',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (canOpenDean)
+                  Material(
+                    color: scheme.secondary,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: widget.onOpenDeanDashboard,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.dashboard_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'لوحة العميد',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          )
-                          .toList(),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                )
-              else
-                const Spacer(),
-              if (canOpenDean)
-                TextButton.icon(
-                  onPressed: widget.onOpenDeanDashboard,
-                  icon: const Icon(Icons.dashboard_rounded, size: 18),
-                  label: const Text('لوحة العميد'),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
+        if (visibleDepts.length > 1)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Row(
+              children: visibleDepts
+                  .map(
+                    (d) => Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: ChoiceChip(
+                        selected: d.id == activeDeptId,
+                        label: Text(d.nameAr),
+                        onSelected: (_) => widget.onSelectDepartment(d.id),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
         TabBar(
           controller: _tabController,
           isScrollable: true,

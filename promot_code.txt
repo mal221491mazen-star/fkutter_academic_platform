@@ -1,0 +1,94 @@
+Convert this Android (Kotlin / Jetpack Compose) app — "منصة القسم" (Academic Department Portal) — into a production-ready **Flutter (Dart)** application supporting Android  keeping **100% compatibility** with the existing Firebase backend, security rules, Cloud Functions, data schema, and Arabic RTL UX.
+
+### 1. Core Identity & Localization
+- App Name (Arabic): منصة القسم (Academic Department Portal)
+- Language & Layout: **Arabic-only, full RTL (`Directionality` / `Locale('ar')`)** with Material Design 3 (`useMaterial3: true`), light/dark theme support, centralized `ThemeData` (colors, typography, shapes), and all UI copy stored in ARB localization files (`lib/l10n/app_ar.arb`).
+- Accessibility: Minimum 48x48 logical pixel touch targets on all interactive controls, meaningful `Semantics` labels, and `ValueKey`s matching key flows.
+- Adaptive layout: Bottom `NavigationBar` on compact screens and `NavigationRail` on expanded/tablet screens.
+
+### 2. Firebase Backend (Must Reuse Exact IDs & Contracts)
+- Firebase Project ID: `gen-lang-client-0723638232`
+- Android Package / Application ID: `com.aistudio.academicdept.kqvtrm`
+- **Named Firestore Database ID**: `ai-studio-android-d8c37d98-7d49-42e6-9607-3386cb1858fd` (do NOT use `(default)` — initialize `FirebaseFirestore.instanceFor(app: app, databaseId: 'ai-studio-android-d8c37d98-7d49-42e6-9607-3386cb1858fd')`).
+- Enable Firebase products:
+  - `firebase_auth` + `google_sign_in` (Google Sign-In only; NO anonymous auth)
+  - `cloud_firestore` (offline persistence enabled)
+  - `firebase_storage`
+  - `firebase_messaging` (FCM) + `flutter_local_notifications`
+  - `cloud_functions` (region: `us-central1`)
+  - `firebase_app_check` (reCAPTCHA / Play Integrity / DeviceCheck + Debug provider for dev)
+- Reuse existing Cloud Functions callables/triggers:
+  - `bootstrapSystemAdmin` (onCall, `us-central1`)
+  - `assignAcademicRole` (onCall, `us-central1`)
+  - `claimStudentRosterEnrollment` (onCall, `us-central1`) — normalizes Arabic/Persian digits, computes `SHA-256("${studentNumber}:${activationCode}")`, atomically consumes `student_activation_index/{ticketHash}`
+  - `sendTargetedPushNotification` (Firestore `onDocumentCreated` trigger on `notifications` in the named database)
+  - Only fall back to rule-protected direct Firestore writes when a callable is unavailable (`UNIMPLEMENTED` / `NOT_FOUND` without domain message).
+
+### 3. Exact Firestore Collections & Subcollections
+Keep all collection names, field names, and enum raw string values identical:
+- Root collections:
+  - `admins`, `staff_roles`, `colleges`, `departments`, `majors`, `study_groups`
+  - `users` (subcollections: `private`, `read_notifications`, `completed_tasks`, `fcm_tokens/{tokenHash}`)
+  - `student_roster/{studentNumber}`, `student_activation_index/{ticketHash}`
+  - `affiliation_change_requests`, `import_batches`, `notification_dispatches`
+  - `posts`, `notifications`, `audit_logs`, `course_schedules`, `regulations`, `tasks`, `schedule_exceptions`
+- Enum raw values (store exact uppercase strings in Firestore):
+  - `UserRole`: `STUDENT`, `FACULTY_MEMBER`, `DEPARTMENT_HEAD`, `DEAN`, `SYSTEM_ADMIN`
+  - `VerificationStatus`: `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`
+  - `AcademicYear`: `ALL`, `YEAR_1`, `YEAR_2`, `YEAR_3`, `YEAR_4`, `YEAR_5`
+  - `ScheduleChangeType`: `MAKEUP_LECTURE`, `TIME_CHANGE`, `ROOM_CHANGE`, `CANCELLATION`
+  - `ScheduleChangeStatus`: `DRAFT`, `PUBLISHED`, `CANCELLED`, `COMPLETED`
+  - `ScheduleDeliveryMode`: `IN_PERSON`, `ONLINE`
+- Preserve 9-key student audience targeting (e.g., `UNIVERSITY`, `dept:<id>|major:<id>|group:<id>|year:<YEAR>`).
+
+### 4. Architecture
+Use a strict Feature-Driven structure with clean separation (no `features/` imports inside `core/`):
+- `lib/core/`: `audit`, `catalog`, `config`, `identity`, `models`, `notifications`, `roster`, `spreadsheet`, `storage`, `theme`, `ui`
+- `lib/features/`:
+  1. `auth` — Google Sign-In & session gating
+  2. `onboarding` — Student affiliation request, activation code roster claiming, pending/rejected status screen displaying `statusReason`
+  3. `portal` — Main adaptive shell, role-aware tab navigation, offline connectivity banner (`connectivity_plus`)
+  4. `announcements` — Feed, filters, post detail, editor, audience estimator, cloud attachments with offline cache badge
+  5. `schedule` — Organized table, weekly matrix, and card views; day/year/program/group filters; `schedule_exceptions` (makeup lectures, time/room changes, cancellations, online meeting links, department reason policy); Excel/CSV schedule import with conflict detection; **export weekly schedule + published/cancelled exceptions as formatted Arabic RTL PDF and RFC 5545 `.ics` calendar file** (open/share with system chooser)
+  6. `tasks` — Assignments/tasks list, completion tracking (`users/{uid}/completed_tasks`), cloud attachments upload/download with progress bar (max 5 files, 10 MB each, allowed MIME types: PDF, images, Word, Excel, text), offline cache badge, **local 24-hour due-date reminders resilient across device reboot**
+  7. `regulations` — University/department PDF regulations browser, upload/manage for authorized roles, in-app PDF viewer, download & cache locally with **"متاح دون إنترنت" (Available offline)** badge and automatic cached-file fallback when offline
+  8. `notifications` — Targeted notification inbox, read state (`users/{uid}/read_notifications`), FCM token sync (SHA-256 hashed doc ID under `users/{uid}/fcm_tokens/{tokenHash}`), toggle per user, unregister before sign-out, deep-link tap routing to the target tab/item
+  9. `governance` — Department/college management for heads, deans (with granular, expirable delegations), and system admins; student approval/rejection with mandatory reason; role assignment/revocation; student roster Excel/CSV import with `SHA-256` activation tickets; role-scoped UTF-8 BOM CSV report export (formula-injection neutralized, zero PII for read-only/faculty scopes); **explicit optional admin button to seed sample data** (never auto-seed on sign-in)
+  10. `profile` — Academic profile, identity lock when `rosterBound == true`, affiliation change requests, notification preference toggle, sign-out
+
+### 5. Recommended Flutter Packages
+- State & DI: `flutter_riverpod`
+- Routing: `go_router`
+- Firebase: `firebase_core`, `firebase_auth`, `google_sign_in`, `cloud_firestore`, `firebase_storage`, `firebase_messaging`, `cloud_functions`, `firebase_app_check`
+- Offline & Storage: `connectivity_plus`, `path_provider`, `shared_preferences`, `open_filex`, `share_plus`, `file_picker`
+- PDF & Viewer: `pdf` (with embedded Arabic font such as Cairo/Tajawal for RTL rendering), `syncfusion_flutter_pdfviewer` or `pdfrx`
+- Spreadsheets & Crypto: `excel`, `csv`, `crypto` (SHA-256)
+- Notifications & Reminders: `flutter_local_notifications`, `timezone`
+- Images: `cached_network_image`
+- Code Quality & Tests: `flutter_test`, `mocktail`
+
+### 6. Key Storage & Offline Rules
+- Preserve Firebase Storage path conventions and sanitize Arabic filenames to safe ASCII `[a-zA-Z0-9._-]+`:
+  - Regulations: `regulations/university/{regId}/{file}.pdf` or `regulations/departments/{deptId}/{regId}/{file}.pdf`
+  - Post attachments: `posts/university/{postId}/{file}` or `posts/{deptId}/{postId}/{file}`
+  - Task attachments: match `storage.rules` paths
+- Maintain a deterministic local cache registry (non-empty file checks) for regulations, post attachments, and task attachments. Show the **"متاح دون إنترنت"** badge only when the local cached file exists and is non-empty, and fall back to opening the cached file if a download fails offline.
+- Show a persistent, subtle Arabic offline banner whenever connectivity drops, reminding users that cached data is displayed.
+
+### 7. Verification & Deliverables
+1. Generate the full Flutter project cleanly organized under `lib/core/` and `lib/features/` with zero circular dependencies and strict null safety.
+2. Include `flutterfire configure` notes targeting project `gen-lang-client-0723638232`, plus Android (`AndroidManifest.xml` permissions for `INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS`, FCM service metadata) and iOS (`Info.plist`, `Runner.entitlements`) setup instructions.
+3. Add unit tests covering:
+   - Spreadsheet CSV/XLSX parsing & student/schedule conflict analyzers
+   - RBAC & granular dean delegation policies
+   - `SHA-256` activation ticket hashing & CSV formula neutralization
+   - RFC 5545 `.ics` exporter (Arabic/Persian numerals, AM/PM, `RRULE`, makeup/cancelled exceptions, text escaping)
+   - Deterministic offline cache registry
+   - FCM payload validation, SHA-256 token doc IDs, and deep-link parsing
+   - Cloud Functions fallback policy
+4. Add widget tests covering:
+   - Offline-available badge rendering
+   - Schedule PDF/ICS export buttons visible to students
+   - Role-based admin button visibility (hidden for students/faculty, shown for department head)
+   - Cached vs. uncached regulation badge visibility
+5. Run `flutter analyze` and `flutter test`, and ensure release build configuration supports obfuscation/shrinking (`--obfuscate --split-debug-info` and ProGuard/R8 rules).

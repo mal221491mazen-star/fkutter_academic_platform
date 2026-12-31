@@ -526,6 +526,47 @@ class _MainPortalHostState extends State<MainPortalHost> {
                     _editingPost = null;
                     _isComposing = true;
                   }),
+                  todayClassesCount: _scheduleController.schedulesState
+                          is UiSuccess<List<CourseScheduleEntry>>
+                      ? (_scheduleController.schedulesState
+                              as UiSuccess<List<CourseScheduleEntry>>)
+                          .data
+                          .where(
+                            (e) =>
+                                e.dayOfWeek == WeekdayArabic.todayOrSaturday(),
+                          )
+                          .length
+                      : 0,
+                  activeTasksCount:
+                      _tasksController.tasksState is UiSuccess<List<AcademicTask>>
+                          ? (_tasksController.tasksState
+                                  as UiSuccess<List<AcademicTask>>)
+                              .data
+                              .where((t) => t.active && !t.completed)
+                              .length
+                          : 0,
+                  regulationsCount: _regulationsController.regulationsState
+                          is UiSuccess<List<RegulationDocument>>
+                      ? (_regulationsController.regulationsState
+                              as UiSuccess<List<RegulationDocument>>)
+                          .data
+                          .where((r) => r.active)
+                          .length
+                      : 0,
+                  unreadNotificationsCount: unreadCount,
+                  pendingStudentsCount:
+                      _governanceController.usersState is UiSuccess<List<UserProfile>>
+                          ? (_governanceController.usersState
+                                  as UiSuccess<List<UserProfile>>)
+                              .data
+                              .where(
+                                (u) =>
+                                    u.verificationStatus ==
+                                    VerificationStatus.pending,
+                              )
+                              .length
+                          : 0,
+                  onNavigateTab: (tab) => setState(() => _currentTab = tab),
                 ),
               PortalTab.schedule => ScheduleScreen(
                   profile: profile,

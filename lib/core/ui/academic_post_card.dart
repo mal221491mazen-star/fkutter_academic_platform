@@ -66,7 +66,14 @@ class AcademicPostCard extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          CategoryBadge(category: post.category),
+                          if (post.category == PostCategory.announcement)
+                            AnnouncementTypeBadge(type: post.announcementType)
+                          else
+                            CategoryBadge(category: post.category),
+                          if (post.pinned) ...[
+                            const SizedBox(width: 6),
+                            const PinnedAnnouncementBadge(),
+                          ],
                           const Spacer(),
                           if (showStatusChip)
                             PostStatusChip(status: post.status)
