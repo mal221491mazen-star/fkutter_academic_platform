@@ -12,7 +12,7 @@ import '../../../core/ui/design_components.dart';
 import '../../../core/ui/theme/app_colors.dart';
 import '../model/academic_task.dart';
 
-enum _TaskFilter { all, pending, completed, overdue }
+enum _TaskFilter { all, pending, urgent, completed, overdue }
 
 class TasksScreen extends StatefulWidget {
   const TasksScreen({
@@ -93,6 +93,11 @@ class _TasksScreenState extends State<TasksScreen> {
       final statusOk = switch (_filter) {
         _TaskFilter.all => true,
         _TaskFilter.pending => !t.completed,
+        _TaskFilter.urgent => !t.completed &&
+            !t.isOverdue() &&
+            t.dueAtMillis > 0 &&
+            (t.dueAtMillis - DateTime.now().millisecondsSinceEpoch) <=
+                const Duration(hours: 48).inMilliseconds,
         _TaskFilter.completed => t.completed,
         _TaskFilter.overdue => t.isOverdue(),
       };
@@ -244,6 +249,13 @@ class _TasksScreenState extends State<TasksScreen> {
                         label: const Text('قيد التنفيذ'),
                         onSelected: (_) =>
                             setState(() => _filter = _TaskFilter.pending),
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        selected: _filter == _TaskFilter.urgent,
+                        label: const Text('عاجلة'),
+                        onSelected: (_) =>
+                            setState(() => _filter = _TaskFilter.urgent),
                       ),
                       const SizedBox(width: 8),
                       FilterChip(

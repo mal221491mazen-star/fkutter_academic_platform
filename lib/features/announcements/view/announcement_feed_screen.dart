@@ -11,11 +11,22 @@ import '../../../core/ui/portal_tab.dart';
 
 enum _AnnouncementScopeFilter {
   all('الكل'),
+  department('إعلانات القسم'),
+  university('تعميمات الجامعة'),
   recentWeek('آخر 7 أيام'),
-  deptGeneral('عام للقسم'),
   withAttachments('بمرفقات');
 
   const _AnnouncementScopeFilter(this.arabicLabel);
+  final String arabicLabel;
+}
+
+enum _StaffBoardTab {
+  all('الكل'),
+  published('المنشورة'),
+  pinned('المثبتة'),
+  draftsAndArchived('المسودات والأرشيف');
+
+  const _StaffBoardTab(this.arabicLabel);
   final String arabicLabel;
 }
 
@@ -80,6 +91,7 @@ class AnnouncementFeedScreen extends StatefulWidget {
 class _AnnouncementFeedScreenState extends State<AnnouncementFeedScreen> {
   late final TextEditingController _searchCtrl;
   _AnnouncementScopeFilter _scopeFilter = _AnnouncementScopeFilter.all;
+  _StaffBoardTab _staffBoardTab = _StaffBoardTab.all;
   AcademicYear? _selectedYearFilter;
   bool _onlyTargetedToMyYear = false;
   bool _filtersExpanded = false;
@@ -123,12 +135,28 @@ class _AnnouncementFeedScreenState extends State<AnnouncementFeedScreen> {
           post.academicYear != _selectedYearFilter) {
         return false;
       }
-      if (_scopeFilter == _AnnouncementScopeFilter.recentWeek &&
-          (ts <= 0 || nowMs - ts > sevenDaysMs)) {
+      if (isMgmt) {
+        switch (_staffBoardTab) {
+          case _StaffBoardTab.all:
+            break;
+          case _StaffBoardTab.published:
+            if (post.status != PostStatus.published) return false;
+          case _StaffBoardTab.pinned:
+            if (!post.pinned) return false;
+          case _StaffBoardTab.draftsAndArchived:
+            if (post.status == PostStatus.published) return false;
+        }
+      }
+      if (_scopeFilter == _AnnouncementScopeFilter.department &&
+          post.scope != AcademicPostScope.department) {
         return false;
       }
-      if (_scopeFilter == _AnnouncementScopeFilter.deptGeneral &&
-          (post.majorId.isNotEmpty || post.academicYear != AcademicYear.all)) {
+      if (_scopeFilter == _AnnouncementScopeFilter.university &&
+          post.scope != AcademicPostScope.university) {
+        return false;
+      }
+      if (_scopeFilter == _AnnouncementScopeFilter.recentWeek &&
+          (ts <= 0 || nowMs - ts > sevenDaysMs)) {
         return false;
       }
       if (_scopeFilter == _AnnouncementScopeFilter.withAttachments &&
@@ -309,6 +337,28 @@ class _AnnouncementFeedScreenState extends State<AnnouncementFeedScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
+                if (showStatusChip) ...[
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: _StaffBoardTab.values
+                          .map(
+                            (tab) => Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: FilterChip(
+                                selected: _staffBoardTab == tab,
+                                label: Text(tab.arabicLabel),
+                                selectedColor: scheme.primaryContainer,
+                                onSelected: (_) =>
+                                    setState(() => _staffBoardTab = tab),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 _FilterAccordionCard(
                   expanded: _filtersExpanded,
                   onToggle: () =>
